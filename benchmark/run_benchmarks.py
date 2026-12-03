@@ -38,6 +38,12 @@ The compiler tag of the stored results, such as 'gcc13' or 'clang23', comes from
 major version adds results beside the stored ones, delete docs/benchmarks/*-<old tag>.json to replace them.
 
 Only needs the Python standard library, CMake, a C++ compiler and (optionally) Ninja and taskset.
+On Windows, MSVC is the default compiler: the 'cl' of a Developer Command Prompt (with Ninja), else the Visual Studio
+found by vswhere, built with the Visual Studio generator of CMake (Release configuration), so that no Developer Command
+Prompt is needed. clang-cl is only used when there is no Visual Studio, and its tag is 'clangcl23', not 'clang23': the
+stored results of Clang on Linux must be kept. For the same reason, clang++ and g++ for Windows get 'clangwin23' and
+'gccwin13'. The tag of MSVC, such as 'msvc1951', comes from the version of 'cl'. The benchmarks are not pinned to a core
+on Windows.
 """
 
 import argparse
@@ -58,10 +64,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLOT_SCRIPT = os.path.join(ROOT, "benchmark", "plot_benchmarks.py")
+IS_WINDOWS = os.name == "nt"
 
 # (C++ standard, benchmarks built in it): the default of the project is C++20
 BUILDS = ((17, ("vectors", "sets")), (20, ("smallsets",)))
 KINDS = tuple(kind for _, kinds in BUILDS for kind in kinds)
+
+# Sources that CMake downloads (FetchContent), which the next build trees take from the first one: (name of the
+# FetchContent variable, directory in the tree). Google Benchmark is not downloaded when installed.
+FETCHED = (("GOOGLEBENCHMARK", "googlebenchmark-src"),)
 
 # What --resume needs, kept in the outputs directory until the run is finished: the executables of the benchmarks (a
 # directory per compiler tag) and the options of the run. Neither matches the <benchmark>-<compiler tag>-<n>.json
@@ -76,9 +87,91 @@ def run(cmd):
         sys.exit(f"failed: {shlex.join(cmd)}")
 
 
+def benchmark_executable_name(kind):
+    return f"{kind}_benchmark{'.exe' if IS_WINDOWS else ''}"
+
+
+def benchmark_compiler_flags(cxx, tag):
+    flags = []
+    if "clang" in tag:
+        flags += ["-Wno-unknown-warning-option", "-Wno-c2y-extensions"]
+    if cxx and os.path.basename(cxx).lower() in ("clang-cl", "clang-cl.exe"):
+        flags.append("/EHsc")
+    return " ".join(flags)
+
+
+def find_visual_studio_cl():
+    """The 'cl.exe' that the Visual Studio generator of CMake builds with (the default toolset of the newest Visual
+    Studio with the C++ tools), found with vswhere: it needs no Developer Command Prompt. None when there is none."""
+    vswhere = os.path.join(os.environ.get("ProgramFiles(x86)", ""), "Microsoft Visual Studio", "Installer",
+                           "vswhere.exe")
+    if not os.path.isfile(vswhere):
+        return None
+    result = subprocess.run([vswhere, "-latest", "-products", "*", "-requires",
+                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
+                            capture_output=True, text=True)
+    install = result.stdout.strip()
+    if result.returncode != 0 or not install:
+        return None
+    toolsets = os.path.join(install, "VC", "Tools", "MSVC")
+    try:
+        with open(os.path.join(install, "VC", "Auxiliary", "Build", "Microsoft.VCToolsVersion.default.txt")) as f:
+            default = f.read().strip()
+    except OSError:
+        default = None
+    installed = glob.glob(os.path.join(toolsets, "*"))
+    installed.sort(key=lambda d: [int(n) for n in re.findall(r"\d+", os.path.basename(d))], reverse=True)
+    for toolset in ([os.path.join(toolsets, default)] if default else []) + installed:
+        cl = os.path.join(toolset, "bin", "Hostx64", "x64", "cl.exe")
+        if os.path.isfile(cl):
+            return cl
+    return None
+
+
+def default_windows_compiler():
+    """The best available Windows compiler: MSVC first, then clang-cl or Clang. MSVC is the 'cl' of a Developer Command
+    Prompt, else (None) the Visual Studio which CMake finds itself with its Visual Studio generator."""
+    if shutil.which("cl"):
+        return "cl"
+    if find_visual_studio_cl():
+        return None
+    for candidate in ("clang-cl", "clang++"):
+        cxx = shutil.which(candidate)
+        if cxx:
+            return cxx
+    sys.exit("no C++ compiler found: install Visual Studio with the C++ tools, or choose one with --cxx")
+
+
 def compiler_tag(cxx):
-    """'g++' -> 'gcc13', 'clang++-23' -> 'clang23': read from the predefined macros, as 'g++ -dumpversion' is not
-    reliable (Clang answers 4.2.1)."""
+    """'g++' -> 'gcc13', 'clang++-23' -> 'clang23', Apple Clang 17 -> 'appleclang17' (its versions are not those of
+    LLVM Clang), clang-cl 23 -> 'clangcl23', MSVC 19.51 -> 'msvc1951', and for Windows targets clang++ 23 ->
+    'clangwin23' (the MSVC STL) and g++ 13 -> 'gccwin13' (MinGW), so as not to replace the results of Linux: read from
+    the predefined macros, as 'g++ -dumpversion' is not reliable (Clang answers 4.2.1). 'cxx' None is the MSVC of
+    Visual Studio."""
+    basename = os.path.basename(cxx).lower() if cxx else None
+    if cxx is None or basename in ("cl", "cl.exe"):
+        cl = cxx or find_visual_studio_cl()
+        if cl is None:
+            sys.exit("MSVC not found: install Visual Studio with the C++ tools, or run from a Developer Command Prompt")
+        try:
+            # Without argument, it prints its banner. '/nologo' would hide the version
+            result = subprocess.run([cl], capture_output=True, text=True)
+        except OSError as e:
+            sys.exit(f"cannot run the compiler '{cl}': {e}")
+        # The banner is translated ('Version', 'version'...), its version number is not
+        match = re.search(r"(\d+)\.(\d+)\.\d+", result.stdout + result.stderr)
+        if match:
+            return "msvc" + match.group(1) + match.group(2)
+        sys.exit(f"cannot determine the MSVC version of '{cl}'")
+    if basename in ("clang-cl", "clang-cl.exe"):
+        try:
+            output = subprocess.run([cxx, "--version"], capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError) as e:
+            sys.exit(f"cannot run the compiler '{cxx}': {e}")
+        match = re.search(r"clang version (\d+)", output, re.IGNORECASE)
+        if match:
+            return "clangcl" + match.group(1)
+        sys.exit(f"cannot determine the Clang version of '{cxx}'")
     try:
         out = subprocess.run([cxx, "-dM", "-E", "-x", "c++", os.devnull], capture_output=True, text=True,
                              check=True).stdout
@@ -88,10 +181,13 @@ def compiler_tag(cxx):
     for line in out.splitlines():
         parts = line.split(" ", 2)
         macros[parts[1]] = parts[2] if len(parts) > 2 else ""
+    windows = "_WIN32" in macros
     if "__clang_major__" in macros:
-        return "clang" + macros["__clang_major__"]
+        if "__apple_build_version__" in macros:
+            return "appleclang" + macros["__clang_major__"]
+        return ("clangwin" if windows else "clang") + macros["__clang_major__"]
     if "__GNUC__" in macros:
-        return "gcc" + macros["__GNUC__"]
+        return ("gccwin" if windows else "gcc") + macros["__GNUC__"]
     sys.exit(f"'{cxx}' is neither GCC nor Clang")
 
 
@@ -143,6 +239,11 @@ def pick_cores(count):
 
 def resolve_cores(args):
     """CPUs to run the benchmarks on, a benchmark at a time on each: [None] when they cannot be pinned."""
+    if IS_WINDOWS:
+        if args.cpu != "auto" or args.jobs != 1:
+            sys.exit("pinning the benchmarks to cores is not supported on Windows")
+        print("warning: the benchmarks are not pinned to a core on Windows", flush=True)
+        return [None]
     if not shutil.which("taskset") or not hasattr(os, "sched_getaffinity"):
         if args.cpu != "auto" or args.jobs != 1:
             sys.exit("pinning the benchmarks to cores needs taskset, on Linux")
@@ -166,30 +267,40 @@ def resolve_cores(args):
     return cores
 
 
-def build(cxx, tag, tree, std, kinds, benchmark_src):
-    """Configures (or reconfigures with another C++ standard) and builds the benchmarks 'kinds' in 'tree'. Google
-    Benchmark comes from the sources in 'benchmark_src' when not None, instead of a download (unless installed)."""
+def build(cxx, tag, tree, std, kinds, fetched):
+    """Configures (or reconfigures with another C++ standard) and builds the benchmarks 'kinds' in 'tree'. The
+    downloaded dependencies come from the sources of 'fetched' ({FetchContent name: directory}) instead of a download,
+    when it has them. 'cxx' None is the MSVC of Visual Studio: with Ninja, CMake would take any compiler of the PATH."""
     # -Wno-c2y-extensions: Google Benchmark 1.9.4 builds itself with -pedantic-errors and uses __COUNTER__, which
     # Clang 23 rejects
-    flags = "-Wno-unknown-warning-option -Wno-c2y-extensions" if tag.startswith("clang") else ""
+    flags = benchmark_compiler_flags(cxx, tag)
+    ninja = cxx is not None and shutil.which("ninja")
     # CMP0135=NEW: silences the warning of the download of Google Benchmark, a fresh tree has no timestamps to keep
     configure = ["cmake", "-S", ROOT, "-B", tree, "--log-level=NOTICE", "-DCMAKE_POLICY_DEFAULT_CMP0135=NEW",
-                 "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_CXX_STANDARD={std}",
-                 f"-DCMAKE_CXX_FLAGS={flags}", "-DAMC_ENABLE_TESTS=OFF", "-DAMC_ENABLE_BENCHMARKS=ON"]
-    if benchmark_src:
-        configure.append(f"-DFETCHCONTENT_SOURCE_DIR_GOOGLEBENCHMARK={benchmark_src}")
-    if shutil.which("ninja"):
+                 f"-DCMAKE_CXX_STANDARD={std}", "-DAMC_ENABLE_TESTS=OFF", "-DAMC_ENABLE_BENCHMARKS=ON"]
+    if not IS_WINDOWS or ninja:
+        configure += ["-DCMAKE_BUILD_TYPE=Release"]
+    if flags:
+        configure += [f"-DCMAKE_CXX_FLAGS={flags}"]
+    if cxx is not None:
+        configure += [f"-DCMAKE_CXX_COMPILER={cxx}"]
+    configure += [f"-DFETCHCONTENT_SOURCE_DIR_{name}={src}" for name, src in fetched.items()]
+    if ninja:
         configure += ["-G", "Ninja"]
     run(configure)
-    run(["cmake", "--build", tree, "--target"] + [f"{kind}_benchmark" for kind in kinds])
+    build_command = ["cmake", "--build", tree, "--target"] + [f"{kind}_benchmark" for kind in kinds]
+    if IS_WINDOWS:
+        build_command += ["--config", "Release"]
+    run(build_command)
 
 
 def build_all(compilers, selected, out, ram):
     """Builds the benchmarks 'selected' of every compiler, each in a temporary tree in 'ram', and copies the executables
-    into <out>/bin/<tag>/. The first tree which downloads Google Benchmark is kept until the end, as the next trees build
-    its sources (passed before their first configure: switching the sources of a configured tree rebuilds them)."""
+    into <out>/bin/<tag>/. The first tree, which downloads the dependencies, is kept until the end, as the next trees
+    build its sources (passed before their first configure: switching the sources of a configured tree rebuilds
+    them)."""
     trees = []
-    benchmark_src = None
+    fetched = {}
     try:
         for cxx, tag in compilers:
             tree = tempfile.mkdtemp(prefix=f"amc-bench-{tag}-", dir=ram)
@@ -200,12 +311,22 @@ def build_all(compilers, selected, out, ram):
                 kinds = [kind for kind in kinds if kind in selected]
                 if not kinds:
                     continue
-                build(cxx, tag, tree, std, kinds, benchmark_src)
+                build(cxx, tag, tree, std, kinds, fetched)
                 for kind in kinds:
-                    shutil.copy2(os.path.join(tree, "benchmark", f"{kind}_benchmark"), bin_dir)
-            fetched = os.path.join(tree, "_deps", "googlebenchmark-src")
-            if benchmark_src is None and os.path.isdir(fetched):
-                benchmark_src = fetched
+                    exe_name = benchmark_executable_name(kind)
+                    candidates = [
+                        os.path.join(tree, "benchmark", "Release", exe_name),
+                        os.path.join(tree, "benchmark", exe_name),
+                    ]
+                    candidates += glob.glob(os.path.join(tree, "benchmark", "**", exe_name), recursive=True)
+                    source = next((candidate for candidate in candidates if os.path.isfile(candidate)), None)
+                    if source is None:
+                        sys.exit(f"built benchmark executable not found: {exe_name}")
+                    shutil.copy2(source, bin_dir)
+            downloaded = {name: os.path.join(tree, "_deps", src) for name, src in FETCHED}
+            downloaded = {name: src for name, src in downloaded.items() if os.path.isdir(src)}
+            if not fetched and downloaded:
+                fetched = downloaded
             else:
                 shutil.rmtree(trees.pop(), ignore_errors=True)
     finally:
@@ -232,7 +353,7 @@ def run_benchmarks(out, tag, args, cores):
     tasks = []
     done = 0
     for kind in (kind for kind in KINDS if kind in selected_kinds(args)):
-        exe = os.path.join(out, BIN_DIR, tag, f"{kind}_benchmark")
+        exe = os.path.join(out, BIN_DIR, tag, benchmark_executable_name(kind))
         names = subprocess.run([exe, "--benchmark_list_tests=true"] + selection, capture_output=True, text=True,
                                check=True).stdout.splitlines()
         for i, name in enumerate(names, 1):
@@ -303,7 +424,8 @@ def load_state(out, defaults):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cxx", action="append", metavar="COMPILER",
-                        help="C++ compiler to benchmark, repeatable (default: g++ and clang++-23)")
+                        help="C++ compiler to benchmark, repeatable (default: MSVC on Windows; g++ and clang++-23 "
+                             "elsewhere). Use 'msvc' to select Visual Studio without a C++ compiler path")
     parser.add_argument("--kind", action="append", choices=KINDS,
                         help="benchmark executable to build and run, repeatable (default: all of them). The import "
                         "only replaces the stored results of these ones")
@@ -345,7 +467,18 @@ def main():
         out = args.resume
         print(f"resuming the run of {out}", flush=True)
     else:
-        compilers = [(cxx, compiler_tag(cxx)) for cxx in args.cxx or ["g++", "clang++-23"]]
+        if args.cxx:
+            requested = []
+            for cxx in args.cxx:
+                requested.append(None if cxx.lower() == "msvc" else cxx)
+        else:
+            if IS_WINDOWS:
+                requested = [default_windows_compiler()]
+            else:
+                requested = ["g++", "clang++-23"]
+        compilers = [(cxx, compiler_tag(cxx)) for cxx in requested]
+        for cxx, tag in compilers:
+            print(f"compiler {tag}: {cxx or 'MSVC of Visual Studio, with its CMake generator'}", flush=True)
         tags = [tag for _, tag in compilers]
         if len(set(tags)) != len(tags):
             sys.exit(f"several compilers have the same tag: {', '.join(tags)}")

@@ -19,3 +19,4 @@
 
 **/build*/
 .cache
+__pycache__/

@@ -13,8 +13,10 @@ see the section 'Re-running the benchmarks' of that page.
 imports the Google Benchmark JSON outputs of <dir> run by hand: one benchmark per process (--benchmark_filter), with
 --benchmark_repetitions and --benchmark_report_aggregates_only=true, named <benchmark>-<compiler tag>-<n>.json, such as
 vectors-gcc13-1.json, sets-clang23-12.json or smallsets-gcc13-3.json. The compiler tag 'gcc13' is displayed as 'GCC 13',
-'clang23' as 'Clang 23'. It stores the medians of the results in docs/benchmarks/ (without the host name), draws the
-charts in docs/ and updates the tables of docs/benchmarks.md. Without --import, it only redraws from docs/benchmarks/.
+'clang23' as 'Clang 23', 'clangwin23' (Clang for Windows) as 'Clang 23 (Windows)'. It stores the medians of the results
+in docs/benchmarks/ (without the host name, with the CPU model), draws the charts in docs/ and updates the tables of
+docs/benchmarks.md, whose titles name the machine of their results when it is not the one of the charts. Without
+--import, it only redraws from docs/benchmarks/.
 """
 
 import argparse
@@ -90,24 +92,47 @@ SMALL_SET_STYLE = """.diamond { stroke: var(--bg); stroke-width: 1.5; }
 
 
 def compiler_name(tag):
-    """'gcc13' -> 'GCC 13', 'clang23' -> 'Clang 23'."""
+    """'gcc13' -> 'GCC 13', 'clang23' -> 'Clang 23', 'clangcl23' -> 'Clang-cl 23', 'clangwin23' -> 'Clang 23 (Windows)',
+    'msvc1951' -> 'MSVC 19.51'."""
     m = re.fullmatch(r"([a-z]+)(\d*)", tag)
     if not m:
         return tag
-    name = {"gcc": "GCC", "clang": "Clang", "msvc": "MSVC", "appleclang": "Apple Clang"}.get(m.group(1), m.group(1))
-    return f"{name} {m.group(2)}".strip()
+    family, version = m.groups()
+    if family == "msvc" and len(version) == 4:
+        return f"MSVC {version[:2]}.{version[2:]}"
+    windows = family in ("gccwin", "clangwin")
+    if windows:
+        family = family[:-len("win")]
+    name = {"gcc": "GCC", "clang": "Clang", "clangcl": "Clang-cl", "msvc": "MSVC", "appleclang": "Apple Clang"}.get(
+        family, family)
+    return f"{name} {version}".strip() + (" (Windows)" if windows else "")
+
+
+def short_cpu_name(name):
+    """'Intel(R) Core(TM) i7-6700 CPU @ 3.40GHz' -> 'Intel Core i7-6700', 'AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M' ->
+    'AMD Ryzen AI 9 HX PRO 370'."""
+    name = re.sub(r"\((R|TM)\)", "", name, flags=re.IGNORECASE)
+    name = re.sub(r" (w/|@) .*", "", name)
+    return re.sub(r" CPU$", "", " ".join(name.split()))
 
 
 def cpu_model():
-    try:
-        with open("/proc/cpuinfo") as f:
-            for line in f:
-                if line.startswith("model name"):
-                    # 'AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M' -> 'AMD Ryzen AI 9 HX PRO 370'
-                    return re.sub(r" w/ .*", "", line.split(":", 1)[1].strip())
-    except OSError:
-        pass
-    return None
+    """Name of the CPU of this machine, None when unknown: from /proc/cpuinfo, or the registry on Windows."""
+    name = None
+    if os.name == "nt":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                name = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+        except OSError:
+            pass
+    else:
+        try:
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
+                name = next((line.split(":", 1)[1] for line in f if line.startswith("model name")), None)
+        except OSError:
+            pass
+    return short_cpu_name(name) if name else None
 
 
 def import_results(raw_dir):
@@ -125,7 +150,8 @@ def import_results(raw_dir):
     for group, group_paths in groups.items():
         context, medians = None, {}
         for path in group_paths:
-            with open(path) as f:
+            # The text files of this script are UTF-8 whatever the platform (cp1252 by default on Windows)
+            with open(path, encoding="utf-8", errors="replace") as f:
                 raw = json.load(f)
             if context is None:
                 keys = ("date", "num_cpus", "mhz_per_cpu", "caches", "library_version")
@@ -138,24 +164,25 @@ def import_results(raw_dir):
                 name = re.sub(r"/(iterations|repeats|min_time):[^/]*", "", b["run_name"])
                 medians[name] = b["real_time"] * TIME_UNITS_NS[b["time_unit"]]
         out = os.path.join(RESULTS, group + ".json")
-        with open(out, "w") as f:
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
             json.dump({"context": context, "median_real_time_ns": medians}, f, indent=1, sort_keys=True)
             f.write("\n")
         print(f"imported {out} from {len(group_paths)} file(s)")
 
 
 def load_results():
-    """Returns {compiler tag: {benchmark kind: {run name: median time in ns}}} and the context of the first file."""
-    results, context = {}, None
+    """Returns {compiler tag: {benchmark kind: {run name: median time in ns}}} and {compiler tag: {benchmark kind:
+    context}}, the context telling the machine of the results."""
+    results, contexts = {}, {}
     for path in sorted(glob.glob(os.path.join(RESULTS, "*-*.json"))):
         kind, tag = os.path.splitext(os.path.basename(path))[0].split("-", 1)
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         results.setdefault(tag, {})[kind] = data["median_real_time_ns"]
-        context = context or data["context"]
+        contexts.setdefault(tag, {})[kind] = data["context"]
     if not results:
         sys.exit(f"no results in {RESULTS}, run with --import first")
-    return results, context
+    return results, contexts
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -247,7 +274,7 @@ class Svg:
             f"<style>{STYLE + (SMALL_SET_STYLE if self.small_sets else '')}</style>",
             f'<rect class="bg" width="{self.width}" height="{height:.0f}" rx="12"/>',
         ]
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(out + self.items + ["</svg>", ""]))
         print(f"wrote {path}")
 
@@ -539,10 +566,15 @@ def small_set_lines(bench, family, type_suffix, series, per_element):
     return lines
 
 
+def fmt_size(size):
+    """'256 KiB', '16 MiB', '1.25 MiB'."""
+    return f"{size / 2**20:g} MiB" if size >= 2**20 else f"{size / 2**10:g} KiB"
+
+
 def machine(context):
     l2 = next((c["size"] for c in context["caches"] if c["level"] == 2), None)
     l3 = next((c["size"] for c in context["caches"] if c["level"] == 3), None)
-    caches = ", ".join(f"L{lvl} {size >> 20} MiB" for lvl, size in ((2, l2), (3, l3)) if size)
+    caches = ", ".join(f"L{lvl} {fmt_size(size)}" for lvl, size in ((2, l2), (3, l3)) if size)
     return f"{context.get('cpu') or 'unknown CPU'} ({caches})"
 
 
@@ -564,20 +596,31 @@ def main():
 
     if args.raw_dir:
         import_results(args.raw_dir)
-    results, context = load_results()
+    results, contexts = load_results()
     if args.main not in results:
         sys.exit(f"no results for compiler '{args.main}', available: {', '.join(sorted(results))}")
-    main_name, where = compiler_name(args.main), machine(context)
+    main_name = compiler_name(args.main)
     tags = sorted(results, key=lambda t: (t != args.main, t))
     tables = []
+
+    def where(kind, tag=args.main):
+        """The machine of the results of the benchmark executable 'kind' of the compiler 'tag'."""
+        return machine(contexts[tag][kind])
+
+    def table_compiler(tag, kind):
+        """The compiler of a table of 'kind', and its machine when it is not the one of the charts."""
+        if kind in contexts[args.main] and where(kind, tag) == where(kind):
+            return compiler_name(tag)
+        return f"{compiler_name(tag)} on {where(kind, tag)}"
 
     # Vectors
     bench = results[args.main]["vectors"]
     panels = [(name, vector_rows(bench, suffix)) for suffix, name in VECTOR_TYPES]
     dumbbell_chart(
         os.path.join(DOCS, "bench_vectors.svg"), "amc::vector vs std::vector",
-        f"Time per benchmark iteration, log scale - lower is better · {main_name} · {where}", VECTOR_SERIES, panels,
-        "amc vs std::vector", "Benchmark times of std::vector and amc::vector for several operations and types.")
+        f"Time per benchmark iteration, log scale - lower is better · {main_name} · {where('vectors')}", VECTOR_SERIES,
+        panels, "amc vs std::vector",
+        "Benchmark times of std::vector and amc::vector for several operations and types.")
     for tag in tags:
         bench = results[tag]["vectors"]
         rows = []
@@ -587,7 +630,7 @@ def main():
                 rows.append([f"{type_name}: {label}", fmt_time(row[STD_ORDERED]), fmt_time(row[AMC]),
                              f"{number} {word}" if number else word])
         columns = ["Operation", "std::vector", "amc::vector", "amc"]
-        tables.append((f"Vectors, {compiler_name(tag)}", markdown_table(columns, rows)))
+        tables.append((f"Vectors, {table_compiler(tag, 'vectors')}", markdown_table(columns, rows)))
 
     # SmallVector
     bench = results[args.main]["vectors"]
@@ -596,8 +639,8 @@ def main():
         os.path.join(DOCS, "bench_smallvector.svg"), f"amc::SmallVector<T, {SMALL_SIZE}> vs std::vector",
         [f"A vector is filled by emplace_back, read and destroyed. Small vectors have 1 to {SMALL_SIZE} elements, "
          f"large ones {SMALL_SIZE + 1} to {4 * SMALL_SIZE}.",
-         f"Time per vector, log scale - lower is better · {main_name} · {where}"], SMALL_VECTOR_SERIES, panels,
-        "SmallVector vs std::vector",
+         f"Time per vector, log scale - lower is better · {main_name} · {where('vectors')}"], SMALL_VECTOR_SERIES,
+        panels, "SmallVector vs std::vector",
         "Time to fill, read and destroy std::vector, amc::vector and amc::SmallVector, from all small to all large.")
     for tag in tags:
         bench = results[tag]["vectors"]
@@ -608,15 +651,16 @@ def main():
                 rows.append([f"{type_name}: {label}"] + [fmt_time(row[s]) for s, _ in SMALL_VECTOR_SERIES] +
                             [f"{number} {word}" if number else word])
         columns = ["Vectors"] + [name for _, name in SMALL_VECTOR_SERIES] + ["SmallVector vs std::vector"]
-        tables.append((f"SmallVector, {compiler_name(tag)}", markdown_table(columns, rows)))
+        tables.append((f"SmallVector, {table_compiler(tag, 'vectors')}", markdown_table(columns, rows)))
 
     # Sets
     bench = results[args.main]["sets"]
     panels = [(name, set_panel_rows(bench, suffix, SET_SERIES)) for suffix, name in VECTOR_TYPES]
     dumbbell_chart(
         os.path.join(DOCS, "bench_sets.svg"), "amc::FlatSet vs std::set and std::unordered_set",
-        f"Time per benchmark iteration, log scale - lower is better · {main_name} · {where}", SET_SERIES, panels,
-        "amc vs std::set", "Benchmark times of std::set, std::unordered_set and amc::FlatSet for several operations.")
+        f"Time per benchmark iteration, log scale - lower is better · {main_name} · {where('sets')}", SET_SERIES,
+        panels, "amc vs std::set",
+        "Benchmark times of std::set, std::unordered_set and amc::FlatSet for several operations.")
     for tag in tags:
         bench = results[tag]["sets"]
         rows = []
@@ -627,14 +671,15 @@ def main():
                              fmt_time(row[STD_HASHED]) if STD_HASHED in row else "",
                              fmt_time(row[AMC]), f"{number} {word}" if number else word])
         columns = ["Operation", "std::set", "std::unordered_set", "amc::FlatSet", "amc vs std::set"]
-        tables.append((f"Sets, {compiler_name(tag)}", markdown_table(columns, rows)))
+        tables.append((f"Sets, {table_compiler(tag, 'sets')}", markdown_table(columns, rows)))
 
-    # Lookups by size
-    panels = [[(f"{compiler_name(tag)} · {mode}", lookup_lines(results[tag]["sets"], family)) for tag in tags]
+    # Lookups by size, for the compilers of the machine of the charts, which the subtitle names
+    chart_tags = [tag for tag in tags if "sets" in results[tag] and where("sets", tag) == where("sets")]
+    panels = [[(f"{compiler_name(tag)} · {mode}", lookup_lines(results[tag]["sets"], family)) for tag in chart_tags]
               for family, mode in (("LookUp", "independent lookups"), ("LookUpChained", "chained lookups"))]
     lines_chart(
         os.path.join(DOCS, "bench_set_lookups.svg"), "uint32_t set lookups by number of elements",
-        f"Time per lookup, log-log scale - lower is better · {where}", SET_SERIES, panels,
+        f"Time per lookup, log-log scale - lower is better · {where('sets')}", SET_SERIES, panels,
         "Lookup time of std::set, std::unordered_set and amc::FlatSet of uint32_t from 100 to 10 million elements.")
     for tag in tags:
         bench = results[tag]["sets"]
@@ -645,7 +690,7 @@ def main():
                 ind, chained = (bench[f"{f}<{SET_PREFIX[s]}Int>/{n}"] for f in ("LookUp", "LookUpChained"))
                 row.append(f"{fmt_time(ind)} / {fmt_time(chained)}")
             rows.append(row)
-        tables.append((f"uint32_t lookups (independent / chained), {compiler_name(tag)}",
+        tables.append((f"uint32_t lookups (independent / chained), {table_compiler(tag, 'sets')}",
                        markdown_table(["Elements"] + [name for _, name in SET_SERIES], rows)))
 
     # SmallSet
@@ -656,7 +701,8 @@ def main():
             os.path.join(DOCS, "bench_smallset.svg"), f"amc::SmallSet<T, {SMALL_SET_SIZE}> vs std::set",
             [f"A set is filled by insertions, its elements and as many absent values are looked up, it is read and "
              f"destroyed.", f"Small sets have 1 to {SMALL_SET_SIZE} elements, large ones {SMALL_SET_SIZE + 1} to "
-             f"{4 * SMALL_SET_SIZE}.", f"Time per set, log scale - lower is better · {main_name} · {where}"],
+             f"{4 * SMALL_SET_SIZE}.",
+             f"Time per set, log scale - lower is better · {main_name} · {where('smallsets')}"],
             SMALL_SET_SERIES, panels, "SmallSet with FlatSet vs std::set",
             "Time to fill, look up, read and destroy sets, from all small to all large, for std::set, "
             "std::unordered_set, amc::FlatSet and amc::SmallSet with a std::set or an amc::FlatSet.",
@@ -667,7 +713,8 @@ def main():
         lines_chart(
             os.path.join(DOCS, "bench_smallset_sizes.svg"), "Sets by number of elements",
             [f"Fill: insertions in random order in an empty set, then destruction. Lookups: half of the values are "
-             f"present.", f"Log-log scale - lower is better · {main_name} · {where}"], SMALL_SET_SERIES, panels,
+             f"present.", f"Log-log scale - lower is better · {main_name} · {where('smallsets')}"], SMALL_SET_SERIES,
+            panels,
             "Fill time per element and lookup time of std::set, std::unordered_set, amc::FlatSet and amc::SmallSet "
             "from 2 to 4096 elements.")
     for tag in tags:
@@ -681,7 +728,7 @@ def main():
                 rows.append([f"{type_name}: {label}"] + [fmt_time(row[s]) for s, _ in SMALL_SET_TABLE_SERIES] +
                             [f"{number} {word}" if number else word])
         columns = ["Sets"] + [name for _, name in SMALL_SET_TABLE_SERIES] + ["SmallSet with FlatSet vs std::set"]
-        tables.append((f"SmallSet, {compiler_name(tag)}", markdown_table(columns, rows)))
+        tables.append((f"SmallSet, {table_compiler(tag, 'smallsets')}", markdown_table(columns, rows)))
     for tag in tags:
         bench = results[tag].get("smallsets")
         if bench is None:
@@ -694,18 +741,18 @@ def main():
                 rows.append([f"{type_name}: {fmt_count_long(n)}"] +
                             [f"{fmt_time(fills[s][i][1])} / {fmt_time(lookups[s][i][1])}"
                              for s, _ in SMALL_SET_TABLE_SERIES])
-        tables.append((f"Sets by number of elements (fill per element / lookup), {compiler_name(tag)}",
+        tables.append((f"Sets by number of elements (fill per element / lookup), {table_compiler(tag, 'smallsets')}",
                        markdown_table(["Elements"] + [name for _, name in SMALL_SET_TABLE_SERIES], rows)))
 
     # Tables of the benchmarks page
-    with open(BENCHMARKS_PAGE) as f:
+    with open(BENCHMARKS_PAGE, encoding="utf-8") as f:
         page = f.read()
     begin, end = page.find(TABLES_BEGIN), page.find(TABLES_END)
     if begin < 0 or end < 0:
         sys.exit(f"{BENCHMARKS_PAGE} misses the markers {TABLES_BEGIN} and {TABLES_END}")
     blocks = [f"<details><summary>{escape(title)}</summary>\n\n{table}\n\n</details>" for title, table in tables]
     generated = f"{TABLES_BEGIN}\n\n" + "\n\n".join(blocks) + f"\n\n{TABLES_END}"
-    with open(BENCHMARKS_PAGE, "w") as f:
+    with open(BENCHMARKS_PAGE, "w", encoding="utf-8", newline="\n") as f:
         f.write(page[:begin] + generated + page[end + len(TABLES_END):])
     print(f"updated {BENCHMARKS_PAGE}")
 
