@@ -23,7 +23,7 @@
 #define AMC_GCC_DISABLE_WARNING(warningName) AMC_DISABLE_WARNING(warningName)
 #endif
 
-#if defined(__GNUC__)
+#if defined(__GNUC__) || defined(__clang__)
 #define AMC_LIKELY(x) (__builtin_expect(!!(x), 1))
 #define AMC_UNLIKELY(x) (__builtin_expect(!!(x), 0))
 #else

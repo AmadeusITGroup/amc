@@ -67,70 +67,70 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="316.5" y="394.0" class="tick" text-anchor="middle">512</text>
 <text x="374.6" y="394.0" class="tick" text-anchor="middle">2048</text>
 <line x1="74.0" y1="376.0" x2="422.0" y2="376.0" class="axis"/>
-<path d="M84.0,312.0 L113.1,306.2 L142.1,300.4 L171.2,290.7 L200.2,286.7 L229.3,283.8 L258.3,282.4 L287.4,281.0 L316.5,279.8 L345.5,278.8 L374.6,276.6 L403.6,274.9" class="line ref"/>
-<circle cx="84.0" cy="312.0" r="5.5" class="ring ref"/>
-<circle cx="113.1" cy="306.2" r="5.5" class="ring ref"/>
-<circle cx="142.1" cy="300.4" r="5.5" class="ring ref"/>
-<circle cx="171.2" cy="290.7" r="5.5" class="ring ref"/>
-<circle cx="200.2" cy="286.7" r="5.5" class="ring ref"/>
-<circle cx="229.3" cy="283.8" r="5.5" class="ring ref"/>
-<circle cx="258.3" cy="282.4" r="5.5" class="ring ref"/>
-<circle cx="287.4" cy="281.0" r="5.5" class="ring ref"/>
-<circle cx="316.5" cy="279.8" r="5.5" class="ring ref"/>
-<circle cx="345.5" cy="278.8" r="5.5" class="ring ref"/>
-<circle cx="374.6" cy="276.6" r="5.5" class="ring ref"/>
-<circle cx="403.6" cy="274.9" r="5.5" class="ring ref"/>
-<path d="M84.0,299.4 L113.1,305.2 L142.1,304.2 L171.2,296.3 L200.2,292.1 L229.3,291.6 L258.3,290.6 L287.4,289.1 L316.5,285.7 L345.5,284.6 L374.6,284.1 L403.6,283.7" class="line uno"/>
-<circle cx="84.0" cy="299.4" r="5.5" class="ring uno"/>
-<circle cx="113.1" cy="305.2" r="5.5" class="ring uno"/>
-<circle cx="142.1" cy="304.2" r="5.5" class="ring uno"/>
-<circle cx="171.2" cy="296.3" r="5.5" class="ring uno"/>
-<circle cx="200.2" cy="292.1" r="5.5" class="ring uno"/>
-<circle cx="229.3" cy="291.6" r="5.5" class="ring uno"/>
-<circle cx="258.3" cy="290.6" r="5.5" class="ring uno"/>
-<circle cx="287.4" cy="289.1" r="5.5" class="ring uno"/>
-<circle cx="316.5" cy="285.7" r="5.5" class="ring uno"/>
-<circle cx="345.5" cy="284.6" r="5.5" class="ring uno"/>
-<circle cx="374.6" cy="284.1" r="5.5" class="ring uno"/>
-<circle cx="403.6" cy="283.7" r="5.5" class="ring uno"/>
-<path d="M84.0,312.3 L113.1,306.6 L142.1,306.7 L171.2,304.9 L200.2,303.7 L229.3,301.8 L258.3,299.6 L287.4,296.9 L316.5,294.3 L345.5,290.9 L374.6,286.3 L403.6,279.7" class="line amc"/>
-<circle cx="84.0" cy="312.3" r="4.5" class="dot amc"/>
+<path d="M84.0,313.3 L113.1,305.8 L142.1,300.0 L171.2,291.6 L200.2,286.8 L229.3,283.5 L258.3,282.1 L287.4,280.6 L316.5,280.0 L345.5,278.6 L374.6,276.5 L403.6,274.5" class="line ref"/>
+<circle cx="84.0" cy="313.3" r="5.5" class="ring ref"/>
+<circle cx="113.1" cy="305.8" r="5.5" class="ring ref"/>
+<circle cx="142.1" cy="300.0" r="5.5" class="ring ref"/>
+<circle cx="171.2" cy="291.6" r="5.5" class="ring ref"/>
+<circle cx="200.2" cy="286.8" r="5.5" class="ring ref"/>
+<circle cx="229.3" cy="283.5" r="5.5" class="ring ref"/>
+<circle cx="258.3" cy="282.1" r="5.5" class="ring ref"/>
+<circle cx="287.4" cy="280.6" r="5.5" class="ring ref"/>
+<circle cx="316.5" cy="280.0" r="5.5" class="ring ref"/>
+<circle cx="345.5" cy="278.6" r="5.5" class="ring ref"/>
+<circle cx="374.6" cy="276.5" r="5.5" class="ring ref"/>
+<circle cx="403.6" cy="274.5" r="5.5" class="ring ref"/>
+<path d="M84.0,299.0 L113.1,303.8 L142.1,304.3 L171.2,296.2 L200.2,291.8 L229.3,291.1 L258.3,291.1 L287.4,289.5 L316.5,286.9 L345.5,285.9 L374.6,285.5 L403.6,285.1" class="line uno"/>
+<circle cx="84.0" cy="299.0" r="5.5" class="ring uno"/>
+<circle cx="113.1" cy="303.8" r="5.5" class="ring uno"/>
+<circle cx="142.1" cy="304.3" r="5.5" class="ring uno"/>
+<circle cx="171.2" cy="296.2" r="5.5" class="ring uno"/>
+<circle cx="200.2" cy="291.8" r="5.5" class="ring uno"/>
+<circle cx="229.3" cy="291.1" r="5.5" class="ring uno"/>
+<circle cx="258.3" cy="291.1" r="5.5" class="ring uno"/>
+<circle cx="287.4" cy="289.5" r="5.5" class="ring uno"/>
+<circle cx="316.5" cy="286.9" r="5.5" class="ring uno"/>
+<circle cx="345.5" cy="285.9" r="5.5" class="ring uno"/>
+<circle cx="374.6" cy="285.5" r="5.5" class="ring uno"/>
+<circle cx="403.6" cy="285.1" r="5.5" class="ring uno"/>
+<path d="M84.0,311.2 L113.1,306.6 L142.1,306.4 L171.2,305.1 L200.2,303.8 L229.3,301.8 L258.3,299.8 L287.4,297.1 L316.5,294.3 L345.5,290.9 L374.6,286.3 L403.6,279.2" class="line amc"/>
+<circle cx="84.0" cy="311.2" r="4.5" class="dot amc"/>
 <circle cx="113.1" cy="306.6" r="4.5" class="dot amc"/>
-<circle cx="142.1" cy="306.7" r="4.5" class="dot amc"/>
-<circle cx="171.2" cy="304.9" r="4.5" class="dot amc"/>
-<circle cx="200.2" cy="303.7" r="4.5" class="dot amc"/>
+<circle cx="142.1" cy="306.4" r="4.5" class="dot amc"/>
+<circle cx="171.2" cy="305.1" r="4.5" class="dot amc"/>
+<circle cx="200.2" cy="303.8" r="4.5" class="dot amc"/>
 <circle cx="229.3" cy="301.8" r="4.5" class="dot amc"/>
-<circle cx="258.3" cy="299.6" r="4.5" class="dot amc"/>
-<circle cx="287.4" cy="296.9" r="4.5" class="dot amc"/>
+<circle cx="258.3" cy="299.8" r="4.5" class="dot amc"/>
+<circle cx="287.4" cy="297.1" r="4.5" class="dot amc"/>
 <circle cx="316.5" cy="294.3" r="4.5" class="dot amc"/>
 <circle cx="345.5" cy="290.9" r="4.5" class="dot amc"/>
 <circle cx="374.6" cy="286.3" r="4.5" class="dot amc"/>
-<circle cx="403.6" cy="279.7" r="4.5" class="dot amc"/>
-<path d="M84.0,357.4 L113.1,359.8 L142.1,355.8 L171.2,344.7 L200.2,288.8 L229.3,284.7 L258.3,282.1 L287.4,280.3 L316.5,279.0 L345.5,277.7 L374.6,275.6 L403.6,273.9" class="line small"/>
-<polygon points="84.0,350.9 90.5,357.4 84.0,363.9 77.5,357.4" class="diamond small"/>
-<polygon points="113.1,353.3 119.6,359.8 113.1,366.3 106.6,359.8" class="diamond small"/>
-<polygon points="142.1,349.3 148.6,355.8 142.1,362.3 135.6,355.8" class="diamond small"/>
-<polygon points="171.2,338.2 177.7,344.7 171.2,351.2 164.7,344.7" class="diamond small"/>
-<polygon points="200.2,282.3 206.7,288.8 200.2,295.3 193.7,288.8" class="diamond small"/>
-<polygon points="229.3,278.2 235.8,284.7 229.3,291.2 222.8,284.7" class="diamond small"/>
-<polygon points="258.3,275.6 264.8,282.1 258.3,288.6 251.8,282.1" class="diamond small"/>
-<polygon points="287.4,273.8 293.9,280.3 287.4,286.8 280.9,280.3" class="diamond small"/>
-<polygon points="316.5,272.5 323.0,279.0 316.5,285.5 310.0,279.0" class="diamond small"/>
-<polygon points="345.5,271.2 352.0,277.7 345.5,284.2 339.0,277.7" class="diamond small"/>
-<polygon points="374.6,269.1 381.1,275.6 374.6,282.1 368.1,275.6" class="diamond small"/>
-<polygon points="403.6,267.4 410.1,273.9 403.6,280.4 397.1,273.9" class="diamond small"/>
-<path d="M84.0,353.3 L113.1,360.3 L142.1,356.1 L171.2,345.2 L200.2,306.0 L229.3,303.1 L258.3,300.1 L287.4,297.2 L316.5,294.3 L345.5,291.0 L374.6,286.3 L403.6,279.8" class="line smallflat"/>
-<polygon points="84.0,346.8 90.5,353.3 84.0,359.8 77.5,353.3" class="diamond smallflat"/>
-<polygon points="113.1,353.8 119.6,360.3 113.1,366.8 106.6,360.3" class="diamond smallflat"/>
-<polygon points="142.1,349.6 148.6,356.1 142.1,362.6 135.6,356.1" class="diamond smallflat"/>
-<polygon points="171.2,338.7 177.7,345.2 171.2,351.7 164.7,345.2" class="diamond smallflat"/>
-<polygon points="200.2,299.5 206.7,306.0 200.2,312.5 193.7,306.0" class="diamond smallflat"/>
-<polygon points="229.3,296.6 235.8,303.1 229.3,309.6 222.8,303.1" class="diamond smallflat"/>
-<polygon points="258.3,293.6 264.8,300.1 258.3,306.6 251.8,300.1" class="diamond smallflat"/>
-<polygon points="287.4,290.7 293.9,297.2 287.4,303.7 280.9,297.2" class="diamond smallflat"/>
+<circle cx="403.6" cy="279.2" r="4.5" class="dot amc"/>
+<path d="M84.0,357.8 L113.1,358.3 L142.1,355.9 L171.2,346.8 L200.2,288.3 L229.3,284.3 L258.3,281.6 L287.4,279.8 L316.5,278.6 L345.5,277.5 L374.6,275.2 L403.6,273.4" class="line small"/>
+<polygon points="84.0,351.3 90.5,357.8 84.0,364.3 77.5,357.8" class="diamond small"/>
+<polygon points="113.1,351.8 119.6,358.3 113.1,364.8 106.6,358.3" class="diamond small"/>
+<polygon points="142.1,349.4 148.6,355.9 142.1,362.4 135.6,355.9" class="diamond small"/>
+<polygon points="171.2,340.3 177.7,346.8 171.2,353.3 164.7,346.8" class="diamond small"/>
+<polygon points="200.2,281.8 206.7,288.3 200.2,294.8 193.7,288.3" class="diamond small"/>
+<polygon points="229.3,277.8 235.8,284.3 229.3,290.8 222.8,284.3" class="diamond small"/>
+<polygon points="258.3,275.1 264.8,281.6 258.3,288.1 251.8,281.6" class="diamond small"/>
+<polygon points="287.4,273.3 293.9,279.8 287.4,286.3 280.9,279.8" class="diamond small"/>
+<polygon points="316.5,272.1 323.0,278.6 316.5,285.1 310.0,278.6" class="diamond small"/>
+<polygon points="345.5,271.0 352.0,277.5 345.5,284.0 339.0,277.5" class="diamond small"/>
+<polygon points="374.6,268.7 381.1,275.2 374.6,281.7 368.1,275.2" class="diamond small"/>
+<polygon points="403.6,266.9 410.1,273.4 403.6,279.9 397.1,273.4" class="diamond small"/>
+<path d="M84.0,358.0 L113.1,359.6 L142.1,356.2 L171.2,346.1 L200.2,305.9 L229.3,302.8 L258.3,300.0 L287.4,297.4 L316.5,294.3 L345.5,291.0 L374.6,286.4 L403.6,279.8" class="line smallflat"/>
+<polygon points="84.0,351.5 90.5,358.0 84.0,364.5 77.5,358.0" class="diamond smallflat"/>
+<polygon points="113.1,353.1 119.6,359.6 113.1,366.1 106.6,359.6" class="diamond smallflat"/>
+<polygon points="142.1,349.7 148.6,356.2 142.1,362.7 135.6,356.2" class="diamond smallflat"/>
+<polygon points="171.2,339.6 177.7,346.1 171.2,352.6 164.7,346.1" class="diamond smallflat"/>
+<polygon points="200.2,299.4 206.7,305.9 200.2,312.4 193.7,305.9" class="diamond smallflat"/>
+<polygon points="229.3,296.3 235.8,302.8 229.3,309.3 222.8,302.8" class="diamond smallflat"/>
+<polygon points="258.3,293.5 264.8,300.0 258.3,306.5 251.8,300.0" class="diamond smallflat"/>
+<polygon points="287.4,290.9 293.9,297.4 287.4,303.9 280.9,297.4" class="diamond smallflat"/>
 <polygon points="316.5,287.8 323.0,294.3 316.5,300.8 310.0,294.3" class="diamond smallflat"/>
 <polygon points="345.5,284.5 352.0,291.0 345.5,297.5 339.0,291.0" class="diamond smallflat"/>
-<polygon points="374.6,279.8 381.1,286.3 374.6,292.8 368.1,286.3" class="diamond smallflat"/>
+<polygon points="374.6,279.9 381.1,286.4 374.6,292.9 368.1,286.4" class="diamond smallflat"/>
 <polygon points="403.6,273.3 410.1,279.8 403.6,286.3 397.1,279.8" class="diamond smallflat"/>
 <text x="458.0" y="174.0" class="panel" text-anchor="start">std::string of 12 characters · fill, per element</text>
 <line x1="504.0" y1="370.0" x2="852.0" y2="370.0" class="grid"/>
@@ -148,71 +148,71 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="746.5" y="394.0" class="tick" text-anchor="middle">512</text>
 <text x="804.6" y="394.0" class="tick" text-anchor="middle">2048</text>
 <line x1="504.0" y1="376.0" x2="852.0" y2="376.0" class="axis"/>
-<path d="M514.0,300.3 L543.1,294.4 L572.1,288.9 L601.2,280.5 L630.2,275.1 L659.3,270.9 L688.3,268.0 L717.4,266.0 L746.5,263.3 L775.5,261.3 L804.6,258.7 L833.6,256.4" class="line ref"/>
-<circle cx="514.0" cy="300.3" r="5.5" class="ring ref"/>
-<circle cx="543.1" cy="294.4" r="5.5" class="ring ref"/>
-<circle cx="572.1" cy="288.9" r="5.5" class="ring ref"/>
-<circle cx="601.2" cy="280.5" r="5.5" class="ring ref"/>
-<circle cx="630.2" cy="275.1" r="5.5" class="ring ref"/>
-<circle cx="659.3" cy="270.9" r="5.5" class="ring ref"/>
-<circle cx="688.3" cy="268.0" r="5.5" class="ring ref"/>
-<circle cx="717.4" cy="266.0" r="5.5" class="ring ref"/>
-<circle cx="746.5" cy="263.3" r="5.5" class="ring ref"/>
+<path d="M514.0,299.7 L543.1,293.1 L572.1,288.8 L601.2,280.4 L630.2,275.0 L659.3,271.0 L688.3,267.8 L717.4,265.9 L746.5,264.0 L775.5,261.3 L804.6,259.1 L833.6,256.5" class="line ref"/>
+<circle cx="514.0" cy="299.7" r="5.5" class="ring ref"/>
+<circle cx="543.1" cy="293.1" r="5.5" class="ring ref"/>
+<circle cx="572.1" cy="288.8" r="5.5" class="ring ref"/>
+<circle cx="601.2" cy="280.4" r="5.5" class="ring ref"/>
+<circle cx="630.2" cy="275.0" r="5.5" class="ring ref"/>
+<circle cx="659.3" cy="271.0" r="5.5" class="ring ref"/>
+<circle cx="688.3" cy="267.8" r="5.5" class="ring ref"/>
+<circle cx="717.4" cy="265.9" r="5.5" class="ring ref"/>
+<circle cx="746.5" cy="264.0" r="5.5" class="ring ref"/>
 <circle cx="775.5" cy="261.3" r="5.5" class="ring ref"/>
-<circle cx="804.6" cy="258.7" r="5.5" class="ring ref"/>
-<circle cx="833.6" cy="256.4" r="5.5" class="ring ref"/>
-<path d="M514.0,292.2 L543.1,295.9 L572.1,294.6 L601.2,284.9 L630.2,281.9 L659.3,282.4 L688.3,283.1 L717.4,283.0 L746.5,281.0 L775.5,279.6 L804.6,279.7 L833.6,279.3" class="line uno"/>
-<circle cx="514.0" cy="292.2" r="5.5" class="ring uno"/>
-<circle cx="543.1" cy="295.9" r="5.5" class="ring uno"/>
-<circle cx="572.1" cy="294.6" r="5.5" class="ring uno"/>
+<circle cx="804.6" cy="259.1" r="5.5" class="ring ref"/>
+<circle cx="833.6" cy="256.5" r="5.5" class="ring ref"/>
+<path d="M514.0,292.3 L543.1,295.4 L572.1,293.8 L601.2,284.9 L630.2,281.0 L659.3,282.3 L688.3,282.8 L717.4,282.9 L746.5,280.8 L775.5,279.6 L804.6,279.2 L833.6,279.0" class="line uno"/>
+<circle cx="514.0" cy="292.3" r="5.5" class="ring uno"/>
+<circle cx="543.1" cy="295.4" r="5.5" class="ring uno"/>
+<circle cx="572.1" cy="293.8" r="5.5" class="ring uno"/>
 <circle cx="601.2" cy="284.9" r="5.5" class="ring uno"/>
-<circle cx="630.2" cy="281.9" r="5.5" class="ring uno"/>
-<circle cx="659.3" cy="282.4" r="5.5" class="ring uno"/>
-<circle cx="688.3" cy="283.1" r="5.5" class="ring uno"/>
-<circle cx="717.4" cy="283.0" r="5.5" class="ring uno"/>
-<circle cx="746.5" cy="281.0" r="5.5" class="ring uno"/>
+<circle cx="630.2" cy="281.0" r="5.5" class="ring uno"/>
+<circle cx="659.3" cy="282.3" r="5.5" class="ring uno"/>
+<circle cx="688.3" cy="282.8" r="5.5" class="ring uno"/>
+<circle cx="717.4" cy="282.9" r="5.5" class="ring uno"/>
+<circle cx="746.5" cy="280.8" r="5.5" class="ring uno"/>
 <circle cx="775.5" cy="279.6" r="5.5" class="ring uno"/>
-<circle cx="804.6" cy="279.7" r="5.5" class="ring uno"/>
-<circle cx="833.6" cy="279.3" r="5.5" class="ring uno"/>
-<path d="M514.0,304.2 L543.1,299.0 L572.1,293.7 L601.2,286.7 L630.2,279.0 L659.3,271.2 L688.3,263.1 L717.4,253.8 L746.5,242.4 L775.5,229.9 L804.6,215.7 L833.6,200.3" class="line amc"/>
-<circle cx="514.0" cy="304.2" r="4.5" class="dot amc"/>
-<circle cx="543.1" cy="299.0" r="4.5" class="dot amc"/>
-<circle cx="572.1" cy="293.7" r="4.5" class="dot amc"/>
-<circle cx="601.2" cy="286.7" r="4.5" class="dot amc"/>
-<circle cx="630.2" cy="279.0" r="4.5" class="dot amc"/>
-<circle cx="659.3" cy="271.2" r="4.5" class="dot amc"/>
-<circle cx="688.3" cy="263.1" r="4.5" class="dot amc"/>
-<circle cx="717.4" cy="253.8" r="4.5" class="dot amc"/>
+<circle cx="804.6" cy="279.2" r="5.5" class="ring uno"/>
+<circle cx="833.6" cy="279.0" r="5.5" class="ring uno"/>
+<path d="M514.0,304.4 L543.1,299.1 L572.1,293.8 L601.2,287.1 L630.2,278.9 L659.3,271.1 L688.3,262.8 L717.4,253.5 L746.5,242.4 L775.5,229.7 L804.6,215.5 L833.6,200.2" class="line amc"/>
+<circle cx="514.0" cy="304.4" r="4.5" class="dot amc"/>
+<circle cx="543.1" cy="299.1" r="4.5" class="dot amc"/>
+<circle cx="572.1" cy="293.8" r="4.5" class="dot amc"/>
+<circle cx="601.2" cy="287.1" r="4.5" class="dot amc"/>
+<circle cx="630.2" cy="278.9" r="4.5" class="dot amc"/>
+<circle cx="659.3" cy="271.1" r="4.5" class="dot amc"/>
+<circle cx="688.3" cy="262.8" r="4.5" class="dot amc"/>
+<circle cx="717.4" cy="253.5" r="4.5" class="dot amc"/>
 <circle cx="746.5" cy="242.4" r="4.5" class="dot amc"/>
-<circle cx="775.5" cy="229.9" r="4.5" class="dot amc"/>
-<circle cx="804.6" cy="215.7" r="4.5" class="dot amc"/>
-<circle cx="833.6" cy="200.3" r="4.5" class="dot amc"/>
-<path d="M514.0,327.0 L543.1,319.3 L572.1,313.7 L601.2,303.5 L630.2,273.3 L659.3,270.2 L688.3,267.5 L717.4,264.7 L746.5,262.9 L775.5,260.5 L804.6,258.3 L833.6,256.0" class="line small"/>
-<polygon points="514.0,320.5 520.5,327.0 514.0,333.5 507.5,327.0" class="diamond small"/>
-<polygon points="543.1,312.8 549.6,319.3 543.1,325.8 536.6,319.3" class="diamond small"/>
-<polygon points="572.1,307.2 578.6,313.7 572.1,320.2 565.6,313.7" class="diamond small"/>
-<polygon points="601.2,297.0 607.7,303.5 601.2,310.0 594.7,303.5" class="diamond small"/>
+<circle cx="775.5" cy="229.7" r="4.5" class="dot amc"/>
+<circle cx="804.6" cy="215.5" r="4.5" class="dot amc"/>
+<circle cx="833.6" cy="200.2" r="4.5" class="dot amc"/>
+<path d="M514.0,328.0 L543.1,321.0 L572.1,315.5 L601.2,307.1 L630.2,273.3 L659.3,270.4 L688.3,267.2 L717.4,264.7 L746.5,261.7 L775.5,260.0 L804.6,257.7 L833.6,255.0" class="line small"/>
+<polygon points="514.0,321.5 520.5,328.0 514.0,334.5 507.5,328.0" class="diamond small"/>
+<polygon points="543.1,314.5 549.6,321.0 543.1,327.5 536.6,321.0" class="diamond small"/>
+<polygon points="572.1,309.0 578.6,315.5 572.1,322.0 565.6,315.5" class="diamond small"/>
+<polygon points="601.2,300.6 607.7,307.1 601.2,313.6 594.7,307.1" class="diamond small"/>
 <polygon points="630.2,266.8 636.7,273.3 630.2,279.8 623.7,273.3" class="diamond small"/>
-<polygon points="659.3,263.7 665.8,270.2 659.3,276.7 652.8,270.2" class="diamond small"/>
-<polygon points="688.3,261.0 694.8,267.5 688.3,274.0 681.8,267.5" class="diamond small"/>
+<polygon points="659.3,263.9 665.8,270.4 659.3,276.9 652.8,270.4" class="diamond small"/>
+<polygon points="688.3,260.7 694.8,267.2 688.3,273.7 681.8,267.2" class="diamond small"/>
 <polygon points="717.4,258.2 723.9,264.7 717.4,271.2 710.9,264.7" class="diamond small"/>
-<polygon points="746.5,256.4 753.0,262.9 746.5,269.4 740.0,262.9" class="diamond small"/>
-<polygon points="775.5,254.0 782.0,260.5 775.5,267.0 769.0,260.5" class="diamond small"/>
-<polygon points="804.6,251.8 811.1,258.3 804.6,264.8 798.1,258.3" class="diamond small"/>
-<polygon points="833.6,249.5 840.1,256.0 833.6,262.5 827.1,256.0" class="diamond small"/>
-<path d="M514.0,327.1 L543.1,319.9 L572.1,313.9 L601.2,304.8 L630.2,277.0 L659.3,269.6 L688.3,261.9 L717.4,252.6 L746.5,241.9 L775.5,229.6 L804.6,215.5 L833.6,200.2" class="line smallflat"/>
-<polygon points="514.0,320.6 520.5,327.1 514.0,333.6 507.5,327.1" class="diamond smallflat"/>
-<polygon points="543.1,313.4 549.6,319.9 543.1,326.4 536.6,319.9" class="diamond smallflat"/>
-<polygon points="572.1,307.4 578.6,313.9 572.1,320.4 565.6,313.9" class="diamond smallflat"/>
-<polygon points="601.2,298.3 607.7,304.8 601.2,311.3 594.7,304.8" class="diamond smallflat"/>
-<polygon points="630.2,270.5 636.7,277.0 630.2,283.5 623.7,277.0" class="diamond smallflat"/>
-<polygon points="659.3,263.1 665.8,269.6 659.3,276.1 652.8,269.6" class="diamond smallflat"/>
-<polygon points="688.3,255.4 694.8,261.9 688.3,268.4 681.8,261.9" class="diamond smallflat"/>
-<polygon points="717.4,246.1 723.9,252.6 717.4,259.1 710.9,252.6" class="diamond smallflat"/>
-<polygon points="746.5,235.4 753.0,241.9 746.5,248.4 740.0,241.9" class="diamond smallflat"/>
-<polygon points="775.5,223.1 782.0,229.6 775.5,236.1 769.0,229.6" class="diamond smallflat"/>
-<polygon points="804.6,209.0 811.1,215.5 804.6,222.0 798.1,215.5" class="diamond smallflat"/>
-<polygon points="833.6,193.7 840.1,200.2 833.6,206.7 827.1,200.2" class="diamond smallflat"/>
+<polygon points="746.5,255.2 753.0,261.7 746.5,268.2 740.0,261.7" class="diamond small"/>
+<polygon points="775.5,253.5 782.0,260.0 775.5,266.5 769.0,260.0" class="diamond small"/>
+<polygon points="804.6,251.2 811.1,257.7 804.6,264.2 798.1,257.7" class="diamond small"/>
+<polygon points="833.6,248.5 840.1,255.0 833.6,261.5 827.1,255.0" class="diamond small"/>
+<path d="M514.0,326.4 L543.1,318.6 L572.1,313.4 L601.2,305.4 L630.2,275.6 L659.3,268.5 L688.3,260.8 L717.4,252.1 L746.5,240.4 L775.5,228.3 L804.6,214.9 L833.6,198.6" class="line smallflat"/>
+<polygon points="514.0,319.9 520.5,326.4 514.0,332.9 507.5,326.4" class="diamond smallflat"/>
+<polygon points="543.1,312.1 549.6,318.6 543.1,325.1 536.6,318.6" class="diamond smallflat"/>
+<polygon points="572.1,306.9 578.6,313.4 572.1,319.9 565.6,313.4" class="diamond smallflat"/>
+<polygon points="601.2,298.9 607.7,305.4 601.2,311.9 594.7,305.4" class="diamond smallflat"/>
+<polygon points="630.2,269.1 636.7,275.6 630.2,282.1 623.7,275.6" class="diamond smallflat"/>
+<polygon points="659.3,262.0 665.8,268.5 659.3,275.0 652.8,268.5" class="diamond smallflat"/>
+<polygon points="688.3,254.3 694.8,260.8 688.3,267.3 681.8,260.8" class="diamond smallflat"/>
+<polygon points="717.4,245.6 723.9,252.1 717.4,258.6 710.9,252.1" class="diamond smallflat"/>
+<polygon points="746.5,233.9 753.0,240.4 746.5,246.9 740.0,240.4" class="diamond smallflat"/>
+<polygon points="775.5,221.8 782.0,228.3 775.5,234.8 769.0,228.3" class="diamond smallflat"/>
+<polygon points="804.6,208.4 811.1,214.9 804.6,221.4 798.1,214.9" class="diamond smallflat"/>
+<polygon points="833.6,192.1 840.1,198.6 833.6,205.1 827.1,198.6" class="diamond smallflat"/>
 <text x="28.0" y="444.0" class="panel" text-anchor="start">uint32_t · lookup</text>
 <line x1="74.0" y1="640.0" x2="422.0" y2="640.0" class="grid"/>
 <text x="68.0" y="644.0" class="tick" text-anchor="end">1 ns</text>
@@ -229,71 +229,71 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="316.5" y="664.0" class="tick" text-anchor="middle">512</text>
 <text x="374.6" y="664.0" class="tick" text-anchor="middle">2048</text>
 <line x1="74.0" y1="646.0" x2="422.0" y2="646.0" class="axis"/>
-<path d="M84.0,599.9 L113.1,588.9 L142.1,586.9 L171.2,579.7 L200.2,575.1 L229.3,570.1 L258.3,566.1 L287.4,562.8 L316.5,559.9 L345.5,555.5 L374.6,550.4 L403.6,546.1" class="line ref"/>
-<circle cx="84.0" cy="599.9" r="5.5" class="ring ref"/>
-<circle cx="113.1" cy="588.9" r="5.5" class="ring ref"/>
-<circle cx="142.1" cy="586.9" r="5.5" class="ring ref"/>
-<circle cx="171.2" cy="579.7" r="5.5" class="ring ref"/>
-<circle cx="200.2" cy="575.1" r="5.5" class="ring ref"/>
-<circle cx="229.3" cy="570.1" r="5.5" class="ring ref"/>
-<circle cx="258.3" cy="566.1" r="5.5" class="ring ref"/>
-<circle cx="287.4" cy="562.8" r="5.5" class="ring ref"/>
-<circle cx="316.5" cy="559.9" r="5.5" class="ring ref"/>
-<circle cx="345.5" cy="555.5" r="5.5" class="ring ref"/>
-<circle cx="374.6" cy="550.4" r="5.5" class="ring ref"/>
-<circle cx="403.6" cy="546.1" r="5.5" class="ring ref"/>
-<path d="M84.0,593.7 L113.1,593.6 L142.1,586.3 L171.2,578.4 L200.2,580.6 L229.3,579.5 L258.3,580.0 L287.4,576.1 L316.5,575.8 L345.5,575.7 L374.6,574.5 L403.6,574.4" class="line uno"/>
-<circle cx="84.0" cy="593.7" r="5.5" class="ring uno"/>
-<circle cx="113.1" cy="593.6" r="5.5" class="ring uno"/>
+<path d="M84.0,599.5 L113.1,588.4 L142.1,586.4 L171.2,578.9 L200.2,574.8 L229.3,569.9 L258.3,565.4 L287.4,562.2 L316.5,559.2 L345.5,554.6 L374.6,549.5 L403.6,545.5" class="line ref"/>
+<circle cx="84.0" cy="599.5" r="5.5" class="ring ref"/>
+<circle cx="113.1" cy="588.4" r="5.5" class="ring ref"/>
+<circle cx="142.1" cy="586.4" r="5.5" class="ring ref"/>
+<circle cx="171.2" cy="578.9" r="5.5" class="ring ref"/>
+<circle cx="200.2" cy="574.8" r="5.5" class="ring ref"/>
+<circle cx="229.3" cy="569.9" r="5.5" class="ring ref"/>
+<circle cx="258.3" cy="565.4" r="5.5" class="ring ref"/>
+<circle cx="287.4" cy="562.2" r="5.5" class="ring ref"/>
+<circle cx="316.5" cy="559.2" r="5.5" class="ring ref"/>
+<circle cx="345.5" cy="554.6" r="5.5" class="ring ref"/>
+<circle cx="374.6" cy="549.5" r="5.5" class="ring ref"/>
+<circle cx="403.6" cy="545.5" r="5.5" class="ring ref"/>
+<path d="M84.0,594.0 L113.1,593.9 L142.1,586.3 L171.2,578.6 L200.2,580.6 L229.3,579.6 L258.3,580.0 L287.4,576.1 L316.5,576.0 L345.5,575.6 L374.6,574.6 L403.6,574.6" class="line uno"/>
+<circle cx="84.0" cy="594.0" r="5.5" class="ring uno"/>
+<circle cx="113.1" cy="593.9" r="5.5" class="ring uno"/>
 <circle cx="142.1" cy="586.3" r="5.5" class="ring uno"/>
-<circle cx="171.2" cy="578.4" r="5.5" class="ring uno"/>
+<circle cx="171.2" cy="578.6" r="5.5" class="ring uno"/>
 <circle cx="200.2" cy="580.6" r="5.5" class="ring uno"/>
-<circle cx="229.3" cy="579.5" r="5.5" class="ring uno"/>
+<circle cx="229.3" cy="579.6" r="5.5" class="ring uno"/>
 <circle cx="258.3" cy="580.0" r="5.5" class="ring uno"/>
 <circle cx="287.4" cy="576.1" r="5.5" class="ring uno"/>
-<circle cx="316.5" cy="575.8" r="5.5" class="ring uno"/>
-<circle cx="345.5" cy="575.7" r="5.5" class="ring uno"/>
-<circle cx="374.6" cy="574.5" r="5.5" class="ring uno"/>
-<circle cx="403.6" cy="574.4" r="5.5" class="ring uno"/>
-<path d="M84.0,595.3 L113.1,610.0 L142.1,616.1 L171.2,607.0 L200.2,607.3 L229.3,603.6 L258.3,600.7 L287.4,598.9 L316.5,595.2 L345.5,592.8 L374.6,590.7 L403.6,588.4" class="line amc"/>
-<circle cx="84.0" cy="595.3" r="4.5" class="dot amc"/>
-<circle cx="113.1" cy="610.0" r="4.5" class="dot amc"/>
-<circle cx="142.1" cy="616.1" r="4.5" class="dot amc"/>
-<circle cx="171.2" cy="607.0" r="4.5" class="dot amc"/>
-<circle cx="200.2" cy="607.3" r="4.5" class="dot amc"/>
-<circle cx="229.3" cy="603.6" r="4.5" class="dot amc"/>
-<circle cx="258.3" cy="600.7" r="4.5" class="dot amc"/>
-<circle cx="287.4" cy="598.9" r="4.5" class="dot amc"/>
-<circle cx="316.5" cy="595.2" r="4.5" class="dot amc"/>
-<circle cx="345.5" cy="592.8" r="4.5" class="dot amc"/>
-<circle cx="374.6" cy="590.7" r="4.5" class="dot amc"/>
-<circle cx="403.6" cy="588.4" r="4.5" class="dot amc"/>
-<path d="M84.0,600.5 L113.1,599.5 L142.1,598.3 L171.2,594.9 L200.2,576.4 L229.3,570.7 L258.3,567.3 L287.4,563.9 L316.5,560.8 L345.5,556.8 L374.6,551.7 L403.6,547.4" class="line small"/>
-<polygon points="84.0,594.0 90.5,600.5 84.0,607.0 77.5,600.5" class="diamond small"/>
-<polygon points="113.1,593.0 119.6,599.5 113.1,606.0 106.6,599.5" class="diamond small"/>
-<polygon points="142.1,591.8 148.6,598.3 142.1,604.8 135.6,598.3" class="diamond small"/>
-<polygon points="171.2,588.4 177.7,594.9 171.2,601.4 164.7,594.9" class="diamond small"/>
-<polygon points="200.2,569.9 206.7,576.4 200.2,582.9 193.7,576.4" class="diamond small"/>
-<polygon points="229.3,564.2 235.8,570.7 229.3,577.2 222.8,570.7" class="diamond small"/>
-<polygon points="258.3,560.8 264.8,567.3 258.3,573.8 251.8,567.3" class="diamond small"/>
-<polygon points="287.4,557.4 293.9,563.9 287.4,570.4 280.9,563.9" class="diamond small"/>
-<polygon points="316.5,554.3 323.0,560.8 316.5,567.3 310.0,560.8" class="diamond small"/>
-<polygon points="345.5,550.3 352.0,556.8 345.5,563.3 339.0,556.8" class="diamond small"/>
-<polygon points="374.6,545.2 381.1,551.7 374.6,558.2 368.1,551.7" class="diamond small"/>
-<polygon points="403.6,540.9 410.1,547.4 403.6,553.9 397.1,547.4" class="diamond small"/>
-<path d="M84.0,600.6 L113.1,599.6 L142.1,598.4 L171.2,595.4 L200.2,607.2 L229.3,604.1 L258.3,600.6 L287.4,598.5 L316.5,595.2 L345.5,593.1 L374.6,590.6 L403.6,588.2" class="line smallflat"/>
-<polygon points="84.0,594.1 90.5,600.6 84.0,607.1 77.5,600.6" class="diamond smallflat"/>
-<polygon points="113.1,593.1 119.6,599.6 113.1,606.1 106.6,599.6" class="diamond smallflat"/>
-<polygon points="142.1,591.9 148.6,598.4 142.1,604.9 135.6,598.4" class="diamond smallflat"/>
+<circle cx="316.5" cy="576.0" r="5.5" class="ring uno"/>
+<circle cx="345.5" cy="575.6" r="5.5" class="ring uno"/>
+<circle cx="374.6" cy="574.6" r="5.5" class="ring uno"/>
+<circle cx="403.6" cy="574.6" r="5.5" class="ring uno"/>
+<path d="M84.0,595.2 L113.1,609.4 L142.1,615.7 L171.2,606.5 L200.2,606.6 L229.3,604.4 L258.3,600.5 L287.4,598.4 L316.5,594.8 L345.5,592.1 L374.6,589.6 L403.6,587.2" class="line amc"/>
+<circle cx="84.0" cy="595.2" r="4.5" class="dot amc"/>
+<circle cx="113.1" cy="609.4" r="4.5" class="dot amc"/>
+<circle cx="142.1" cy="615.7" r="4.5" class="dot amc"/>
+<circle cx="171.2" cy="606.5" r="4.5" class="dot amc"/>
+<circle cx="200.2" cy="606.6" r="4.5" class="dot amc"/>
+<circle cx="229.3" cy="604.4" r="4.5" class="dot amc"/>
+<circle cx="258.3" cy="600.5" r="4.5" class="dot amc"/>
+<circle cx="287.4" cy="598.4" r="4.5" class="dot amc"/>
+<circle cx="316.5" cy="594.8" r="4.5" class="dot amc"/>
+<circle cx="345.5" cy="592.1" r="4.5" class="dot amc"/>
+<circle cx="374.6" cy="589.6" r="4.5" class="dot amc"/>
+<circle cx="403.6" cy="587.2" r="4.5" class="dot amc"/>
+<path d="M84.0,597.7 L113.1,597.4 L142.1,596.8 L171.2,594.4 L200.2,574.6 L229.3,569.4 L258.3,566.1 L287.4,562.9 L316.5,559.7 L345.5,555.6 L374.6,551.2 L403.6,546.3" class="line small"/>
+<polygon points="84.0,591.2 90.5,597.7 84.0,604.2 77.5,597.7" class="diamond small"/>
+<polygon points="113.1,590.9 119.6,597.4 113.1,603.9 106.6,597.4" class="diamond small"/>
+<polygon points="142.1,590.3 148.6,596.8 142.1,603.3 135.6,596.8" class="diamond small"/>
+<polygon points="171.2,587.9 177.7,594.4 171.2,600.9 164.7,594.4" class="diamond small"/>
+<polygon points="200.2,568.1 206.7,574.6 200.2,581.1 193.7,574.6" class="diamond small"/>
+<polygon points="229.3,562.9 235.8,569.4 229.3,575.9 222.8,569.4" class="diamond small"/>
+<polygon points="258.3,559.6 264.8,566.1 258.3,572.6 251.8,566.1" class="diamond small"/>
+<polygon points="287.4,556.4 293.9,562.9 287.4,569.4 280.9,562.9" class="diamond small"/>
+<polygon points="316.5,553.2 323.0,559.7 316.5,566.2 310.0,559.7" class="diamond small"/>
+<polygon points="345.5,549.1 352.0,555.6 345.5,562.1 339.0,555.6" class="diamond small"/>
+<polygon points="374.6,544.7 381.1,551.2 374.6,557.7 368.1,551.2" class="diamond small"/>
+<polygon points="403.6,539.8 410.1,546.3 403.6,552.8 397.1,546.3" class="diamond small"/>
+<path d="M84.0,600.8 L113.1,599.7 L142.1,598.2 L171.2,595.4 L200.2,606.9 L229.3,603.6 L258.3,600.2 L287.4,598.2 L316.5,594.8 L345.5,592.8 L374.6,590.5 L403.6,588.1" class="line smallflat"/>
+<polygon points="84.0,594.3 90.5,600.8 84.0,607.3 77.5,600.8" class="diamond smallflat"/>
+<polygon points="113.1,593.2 119.6,599.7 113.1,606.2 106.6,599.7" class="diamond smallflat"/>
+<polygon points="142.1,591.7 148.6,598.2 142.1,604.7 135.6,598.2" class="diamond smallflat"/>
 <polygon points="171.2,588.9 177.7,595.4 171.2,601.9 164.7,595.4" class="diamond smallflat"/>
-<polygon points="200.2,600.7 206.7,607.2 200.2,613.7 193.7,607.2" class="diamond smallflat"/>
-<polygon points="229.3,597.6 235.8,604.1 229.3,610.6 222.8,604.1" class="diamond smallflat"/>
-<polygon points="258.3,594.1 264.8,600.6 258.3,607.1 251.8,600.6" class="diamond smallflat"/>
-<polygon points="287.4,592.0 293.9,598.5 287.4,605.0 280.9,598.5" class="diamond smallflat"/>
-<polygon points="316.5,588.7 323.0,595.2 316.5,601.7 310.0,595.2" class="diamond smallflat"/>
-<polygon points="345.5,586.6 352.0,593.1 345.5,599.6 339.0,593.1" class="diamond smallflat"/>
-<polygon points="374.6,584.1 381.1,590.6 374.6,597.1 368.1,590.6" class="diamond smallflat"/>
-<polygon points="403.6,581.7 410.1,588.2 403.6,594.7 397.1,588.2" class="diamond smallflat"/>
+<polygon points="200.2,600.4 206.7,606.9 200.2,613.4 193.7,606.9" class="diamond smallflat"/>
+<polygon points="229.3,597.1 235.8,603.6 229.3,610.1 222.8,603.6" class="diamond smallflat"/>
+<polygon points="258.3,593.7 264.8,600.2 258.3,606.7 251.8,600.2" class="diamond smallflat"/>
+<polygon points="287.4,591.7 293.9,598.2 287.4,604.7 280.9,598.2" class="diamond smallflat"/>
+<polygon points="316.5,588.3 323.0,594.8 316.5,601.3 310.0,594.8" class="diamond smallflat"/>
+<polygon points="345.5,586.3 352.0,592.8 345.5,599.3 339.0,592.8" class="diamond smallflat"/>
+<polygon points="374.6,584.0 381.1,590.5 374.6,597.0 368.1,590.5" class="diamond smallflat"/>
+<polygon points="403.6,581.6 410.1,588.1 403.6,594.6 397.1,588.1" class="diamond smallflat"/>
 <text x="458.0" y="444.0" class="panel" text-anchor="start">std::string of 12 characters · lookup</text>
 <line x1="504.0" y1="640.0" x2="852.0" y2="640.0" class="grid"/>
 <text x="498.0" y="644.0" class="tick" text-anchor="end">1 ns</text>
@@ -310,70 +310,70 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="746.5" y="664.0" class="tick" text-anchor="middle">512</text>
 <text x="804.6" y="664.0" class="tick" text-anchor="middle">2048</text>
 <line x1="504.0" y1="646.0" x2="852.0" y2="646.0" class="axis"/>
-<path d="M514.0,582.6 L543.1,570.1 L572.1,566.7 L601.2,561.3 L630.2,557.5 L659.3,552.4 L688.3,548.1 L717.4,545.0 L746.5,541.5 L775.5,537.3 L804.6,534.1 L833.6,530.7" class="line ref"/>
-<circle cx="514.0" cy="582.6" r="5.5" class="ring ref"/>
-<circle cx="543.1" cy="570.1" r="5.5" class="ring ref"/>
-<circle cx="572.1" cy="566.7" r="5.5" class="ring ref"/>
-<circle cx="601.2" cy="561.3" r="5.5" class="ring ref"/>
-<circle cx="630.2" cy="557.5" r="5.5" class="ring ref"/>
-<circle cx="659.3" cy="552.4" r="5.5" class="ring ref"/>
-<circle cx="688.3" cy="548.1" r="5.5" class="ring ref"/>
-<circle cx="717.4" cy="545.0" r="5.5" class="ring ref"/>
-<circle cx="746.5" cy="541.5" r="5.5" class="ring ref"/>
+<path d="M514.0,582.4 L543.1,569.3 L572.1,566.1 L601.2,560.9 L630.2,557.3 L659.3,552.0 L688.3,548.0 L717.4,545.1 L746.5,541.4 L775.5,537.3 L804.6,533.9 L833.6,530.6" class="line ref"/>
+<circle cx="514.0" cy="582.4" r="5.5" class="ring ref"/>
+<circle cx="543.1" cy="569.3" r="5.5" class="ring ref"/>
+<circle cx="572.1" cy="566.1" r="5.5" class="ring ref"/>
+<circle cx="601.2" cy="560.9" r="5.5" class="ring ref"/>
+<circle cx="630.2" cy="557.3" r="5.5" class="ring ref"/>
+<circle cx="659.3" cy="552.0" r="5.5" class="ring ref"/>
+<circle cx="688.3" cy="548.0" r="5.5" class="ring ref"/>
+<circle cx="717.4" cy="545.1" r="5.5" class="ring ref"/>
+<circle cx="746.5" cy="541.4" r="5.5" class="ring ref"/>
 <circle cx="775.5" cy="537.3" r="5.5" class="ring ref"/>
-<circle cx="804.6" cy="534.1" r="5.5" class="ring ref"/>
-<circle cx="833.6" cy="530.7" r="5.5" class="ring ref"/>
-<path d="M514.0,587.6 L543.1,584.2 L572.1,577.6 L601.2,567.4 L630.2,571.5 L659.3,572.7 L688.3,572.0 L717.4,566.5 L746.5,566.2 L775.5,565.0 L804.6,564.5 L833.6,563.8" class="line uno"/>
-<circle cx="514.0" cy="587.6" r="5.5" class="ring uno"/>
-<circle cx="543.1" cy="584.2" r="5.5" class="ring uno"/>
-<circle cx="572.1" cy="577.6" r="5.5" class="ring uno"/>
-<circle cx="601.2" cy="567.4" r="5.5" class="ring uno"/>
-<circle cx="630.2" cy="571.5" r="5.5" class="ring uno"/>
+<circle cx="804.6" cy="533.9" r="5.5" class="ring ref"/>
+<circle cx="833.6" cy="530.6" r="5.5" class="ring ref"/>
+<path d="M514.0,587.9 L543.1,584.6 L572.1,577.8 L601.2,567.6 L630.2,571.3 L659.3,572.7 L688.3,571.9 L717.4,566.4 L746.5,566.1 L775.5,564.5 L804.6,564.1 L833.6,563.3" class="line uno"/>
+<circle cx="514.0" cy="587.9" r="5.5" class="ring uno"/>
+<circle cx="543.1" cy="584.6" r="5.5" class="ring uno"/>
+<circle cx="572.1" cy="577.8" r="5.5" class="ring uno"/>
+<circle cx="601.2" cy="567.6" r="5.5" class="ring uno"/>
+<circle cx="630.2" cy="571.3" r="5.5" class="ring uno"/>
 <circle cx="659.3" cy="572.7" r="5.5" class="ring uno"/>
-<circle cx="688.3" cy="572.0" r="5.5" class="ring uno"/>
-<circle cx="717.4" cy="566.5" r="5.5" class="ring uno"/>
-<circle cx="746.5" cy="566.2" r="5.5" class="ring uno"/>
-<circle cx="775.5" cy="565.0" r="5.5" class="ring uno"/>
-<circle cx="804.6" cy="564.5" r="5.5" class="ring uno"/>
-<circle cx="833.6" cy="563.8" r="5.5" class="ring uno"/>
-<path d="M514.0,582.6 L543.1,571.9 L572.1,568.2 L601.2,560.2 L630.2,556.2 L659.3,551.3 L688.3,546.9 L717.4,543.3 L746.5,540.3 L775.5,536.8 L804.6,533.6 L833.6,530.6" class="line amc"/>
-<circle cx="514.0" cy="582.6" r="4.5" class="dot amc"/>
+<circle cx="688.3" cy="571.9" r="5.5" class="ring uno"/>
+<circle cx="717.4" cy="566.4" r="5.5" class="ring uno"/>
+<circle cx="746.5" cy="566.1" r="5.5" class="ring uno"/>
+<circle cx="775.5" cy="564.5" r="5.5" class="ring uno"/>
+<circle cx="804.6" cy="564.1" r="5.5" class="ring uno"/>
+<circle cx="833.6" cy="563.3" r="5.5" class="ring uno"/>
+<path d="M514.0,582.5 L543.1,571.9 L572.1,568.5 L601.2,560.6 L630.2,556.7 L659.3,551.6 L688.3,547.6 L717.4,544.1 L746.5,540.7 L775.5,536.7 L804.6,533.9 L833.6,530.7" class="line amc"/>
+<circle cx="514.0" cy="582.5" r="4.5" class="dot amc"/>
 <circle cx="543.1" cy="571.9" r="4.5" class="dot amc"/>
-<circle cx="572.1" cy="568.2" r="4.5" class="dot amc"/>
-<circle cx="601.2" cy="560.2" r="4.5" class="dot amc"/>
-<circle cx="630.2" cy="556.2" r="4.5" class="dot amc"/>
-<circle cx="659.3" cy="551.3" r="4.5" class="dot amc"/>
-<circle cx="688.3" cy="546.9" r="4.5" class="dot amc"/>
-<circle cx="717.4" cy="543.3" r="4.5" class="dot amc"/>
-<circle cx="746.5" cy="540.3" r="4.5" class="dot amc"/>
-<circle cx="775.5" cy="536.8" r="4.5" class="dot amc"/>
-<circle cx="804.6" cy="533.6" r="4.5" class="dot amc"/>
-<circle cx="833.6" cy="530.6" r="4.5" class="dot amc"/>
-<path d="M514.0,581.8 L543.1,579.6 L572.1,571.4 L601.2,559.4 L630.2,557.0 L659.3,552.0 L688.3,548.6 L717.4,544.9 L746.5,541.1 L775.5,537.3 L804.6,534.5 L833.6,531.1" class="line small"/>
-<polygon points="514.0,575.3 520.5,581.8 514.0,588.3 507.5,581.8" class="diamond small"/>
-<polygon points="543.1,573.1 549.6,579.6 543.1,586.1 536.6,579.6" class="diamond small"/>
-<polygon points="572.1,564.9 578.6,571.4 572.1,577.9 565.6,571.4" class="diamond small"/>
+<circle cx="572.1" cy="568.5" r="4.5" class="dot amc"/>
+<circle cx="601.2" cy="560.6" r="4.5" class="dot amc"/>
+<circle cx="630.2" cy="556.7" r="4.5" class="dot amc"/>
+<circle cx="659.3" cy="551.6" r="4.5" class="dot amc"/>
+<circle cx="688.3" cy="547.6" r="4.5" class="dot amc"/>
+<circle cx="717.4" cy="544.1" r="4.5" class="dot amc"/>
+<circle cx="746.5" cy="540.7" r="4.5" class="dot amc"/>
+<circle cx="775.5" cy="536.7" r="4.5" class="dot amc"/>
+<circle cx="804.6" cy="533.9" r="4.5" class="dot amc"/>
+<circle cx="833.6" cy="530.7" r="4.5" class="dot amc"/>
+<path d="M514.0,581.2 L543.1,579.2 L572.1,569.4 L601.2,559.4 L630.2,556.4 L659.3,551.2 L688.3,547.9 L717.4,544.1 L746.5,540.0 L775.5,536.8 L804.6,533.7 L833.6,530.3" class="line small"/>
+<polygon points="514.0,574.7 520.5,581.2 514.0,587.7 507.5,581.2" class="diamond small"/>
+<polygon points="543.1,572.7 549.6,579.2 543.1,585.7 536.6,579.2" class="diamond small"/>
+<polygon points="572.1,562.9 578.6,569.4 572.1,575.9 565.6,569.4" class="diamond small"/>
 <polygon points="601.2,552.9 607.7,559.4 601.2,565.9 594.7,559.4" class="diamond small"/>
-<polygon points="630.2,550.5 636.7,557.0 630.2,563.5 623.7,557.0" class="diamond small"/>
-<polygon points="659.3,545.5 665.8,552.0 659.3,558.5 652.8,552.0" class="diamond small"/>
-<polygon points="688.3,542.1 694.8,548.6 688.3,555.1 681.8,548.6" class="diamond small"/>
-<polygon points="717.4,538.4 723.9,544.9 717.4,551.4 710.9,544.9" class="diamond small"/>
-<polygon points="746.5,534.6 753.0,541.1 746.5,547.6 740.0,541.1" class="diamond small"/>
-<polygon points="775.5,530.8 782.0,537.3 775.5,543.8 769.0,537.3" class="diamond small"/>
-<polygon points="804.6,528.0 811.1,534.5 804.6,541.0 798.1,534.5" class="diamond small"/>
-<polygon points="833.6,524.6 840.1,531.1 833.6,537.6 827.1,531.1" class="diamond small"/>
-<path d="M514.0,581.4 L543.1,578.9 L572.1,570.9 L601.2,559.0 L630.2,555.3 L659.3,550.7 L688.3,546.8 L717.4,543.1 L746.5,540.5 L775.5,537.4 L804.6,533.6 L833.6,529.9" class="line smallflat"/>
-<polygon points="514.0,574.9 520.5,581.4 514.0,587.9 507.5,581.4" class="diamond smallflat"/>
-<polygon points="543.1,572.4 549.6,578.9 543.1,585.4 536.6,578.9" class="diamond smallflat"/>
-<polygon points="572.1,564.4 578.6,570.9 572.1,577.4 565.6,570.9" class="diamond smallflat"/>
-<polygon points="601.2,552.5 607.7,559.0 601.2,565.5 594.7,559.0" class="diamond smallflat"/>
-<polygon points="630.2,548.8 636.7,555.3 630.2,561.8 623.7,555.3" class="diamond smallflat"/>
-<polygon points="659.3,544.2 665.8,550.7 659.3,557.2 652.8,550.7" class="diamond smallflat"/>
-<polygon points="688.3,540.3 694.8,546.8 688.3,553.3 681.8,546.8" class="diamond smallflat"/>
-<polygon points="717.4,536.6 723.9,543.1 717.4,549.6 710.9,543.1" class="diamond smallflat"/>
-<polygon points="746.5,534.0 753.0,540.5 746.5,547.0 740.0,540.5" class="diamond smallflat"/>
-<polygon points="775.5,530.9 782.0,537.4 775.5,543.9 769.0,537.4" class="diamond smallflat"/>
-<polygon points="804.6,527.1 811.1,533.6 804.6,540.1 798.1,533.6" class="diamond smallflat"/>
-<polygon points="833.6,523.4 840.1,529.9 833.6,536.4 827.1,529.9" class="diamond smallflat"/>
+<polygon points="630.2,549.9 636.7,556.4 630.2,562.9 623.7,556.4" class="diamond small"/>
+<polygon points="659.3,544.7 665.8,551.2 659.3,557.7 652.8,551.2" class="diamond small"/>
+<polygon points="688.3,541.4 694.8,547.9 688.3,554.4 681.8,547.9" class="diamond small"/>
+<polygon points="717.4,537.6 723.9,544.1 717.4,550.6 710.9,544.1" class="diamond small"/>
+<polygon points="746.5,533.5 753.0,540.0 746.5,546.5 740.0,540.0" class="diamond small"/>
+<polygon points="775.5,530.3 782.0,536.8 775.5,543.3 769.0,536.8" class="diamond small"/>
+<polygon points="804.6,527.2 811.1,533.7 804.6,540.2 798.1,533.7" class="diamond small"/>
+<polygon points="833.6,523.8 840.1,530.3 833.6,536.8 827.1,530.3" class="diamond small"/>
+<path d="M514.0,581.5 L543.1,579.0 L572.1,570.6 L601.2,558.7 L630.2,554.7 L659.3,550.1 L688.3,546.1 L717.4,542.8 L746.5,540.0 L775.5,536.9 L804.6,533.0 L833.6,529.7" class="line smallflat"/>
+<polygon points="514.0,575.0 520.5,581.5 514.0,588.0 507.5,581.5" class="diamond smallflat"/>
+<polygon points="543.1,572.5 549.6,579.0 543.1,585.5 536.6,579.0" class="diamond smallflat"/>
+<polygon points="572.1,564.1 578.6,570.6 572.1,577.1 565.6,570.6" class="diamond smallflat"/>
+<polygon points="601.2,552.2 607.7,558.7 601.2,565.2 594.7,558.7" class="diamond smallflat"/>
+<polygon points="630.2,548.2 636.7,554.7 630.2,561.2 623.7,554.7" class="diamond smallflat"/>
+<polygon points="659.3,543.6 665.8,550.1 659.3,556.6 652.8,550.1" class="diamond smallflat"/>
+<polygon points="688.3,539.6 694.8,546.1 688.3,552.6 681.8,546.1" class="diamond smallflat"/>
+<polygon points="717.4,536.3 723.9,542.8 717.4,549.3 710.9,542.8" class="diamond smallflat"/>
+<polygon points="746.5,533.5 753.0,540.0 746.5,546.5 740.0,540.0" class="diamond smallflat"/>
+<polygon points="775.5,530.4 782.0,536.9 775.5,543.4 769.0,536.9" class="diamond smallflat"/>
+<polygon points="804.6,526.5 811.1,533.0 804.6,539.5 798.1,533.0" class="diamond smallflat"/>
+<polygon points="833.6,523.2 840.1,529.7 833.6,536.2 827.1,529.7" class="diamond smallflat"/>
 <text x="28.0" y="700.0" class="subtitle" text-anchor="start">Number of elements in the set, log scale</text>
 </svg>
