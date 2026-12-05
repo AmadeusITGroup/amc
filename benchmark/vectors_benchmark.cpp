@@ -258,7 +258,7 @@ void SmallSizes(benchmark::State& state) {
 }
 
 /// Percentages of small vectors of the SmallSizes benchmark.
-void SmallSizesArgs(benchmark::internal::Benchmark* b) {
+void SmallSizesArgs(benchmark::Benchmark* b) {
   for (int smallPercent : {0, 50, 80, 90, 95, 99, 100}) {
     b->Arg(smallPercent);
   }

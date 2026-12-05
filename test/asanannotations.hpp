@@ -9,7 +9,6 @@
 #include <amc/vector.hpp>
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <tuple>
@@ -19,6 +18,10 @@
 
 #if __has_include(<memory_resource>)
 #include <memory_resource>
+#endif
+
+#ifdef AMC_ASAN_ANNOTATIONS
+#include <cstdint>
 #endif
 
 namespace amc {

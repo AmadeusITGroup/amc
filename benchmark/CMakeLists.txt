@@ -1,19 +1,25 @@
 
-find_package(benchmark CONFIG)
+include(FetchContent)
+
+find_package(benchmark 1.10.0 CONFIG)
 
 if (NOT benchmark_FOUND)
-  include(FetchContent)
-
   message(STATUS "Could not find local installation of google/benchmark, fetching sources")
 
   # Do not test google benchmark
   set (BENCHMARK_ENABLE_INSTALL OFF)
   set (BENCHMARK_ENABLE_TESTING OFF)
 
+  # Old archive timestamps can leave benchmark objects built against an earlier version of the headers.
+  set(googlebenchmark_options)
+  if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)
+    list(APPEND googlebenchmark_options DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+  endif()
   FetchContent_Declare(
     googlebenchmark
-    URL https://github.com/google/benchmark/archive/refs/tags/v1.9.4.tar.gz
-    URL_HASH SHA256=b334658edd35efcf06a99d9be21e4e93e092bd5f95074c1673d5c8705d95c104
+    URL https://github.com/google/benchmark/archive/refs/tags/v1.10.0.tar.gz
+    URL_HASH SHA256=acc5c7c0fbed855c4aaa2d7c3c36fb82b0c15c28f4e151e3f679c2fc0aa404af
+    ${googlebenchmark_options}
   )
 
   FetchContent_MakeAvailable(googlebenchmark)

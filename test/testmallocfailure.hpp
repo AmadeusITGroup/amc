@@ -7,13 +7,15 @@
 /// Hence this header defines functions with external linkage: include it in a single translation unit per executable.
 ///
 /// Only available with glibc and without AddressSanitizer / ThreadSanitizer (which replace these functions themselves),
-/// tests using it should be skipped when kMallocFailureInjection is false.
+/// tests using it should be skipped when kMallocFailureInjection is false. Define AMC_TEST_NO_MALLOC_INJECTION to opt
+/// out: a statically linked test executable cannot replace the allocation functions of the C library.
 
 #include <atomic>
 #include <cerrno>
 #include <cstdlib>
 
-#if defined(__GLIBC__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+#if defined(__GLIBC__) && !defined(AMC_TEST_NO_MALLOC_INJECTION) && !defined(__SANITIZE_ADDRESS__) && \
+    !defined(__SANITIZE_THREAD__)
 #define AMC_TEST_MALLOC_FAILURE_INJECTION 1
 #if defined(__clang__) && defined(__has_feature)
 #if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || __has_feature(memory_sanitizer)
