@@ -105,6 +105,8 @@ function(add_unit_test name)
    endif()
 
    add_test(NAME ${name} COMMAND ${name})
+   # Cancels tests if they last an abnormal time.
+   set_tests_properties(${name} PROPERTIES TIMEOUT 600)
    if (AMC_ENABLE_ASAN AND NOT MSVC)
      set_tests_properties(${name} PROPERTIES
                           ENVIRONMENT "UBSAN_OPTIONS=halt_on_error=1 abort_on_error=1 print_stacktrace=1; LSAN_OPTIONS=detect_leaks=1 malloc_context_size=2 print_suppressions=0"
@@ -200,6 +202,7 @@ if (NOT MSVC AND NOT APPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT AMC_ENA
     add_test(NAME gdb_printers_test
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_gdb_printers.py
                      ${AMC_GDB} ${PROJECT_SOURCE_DIR}/tools/gdb/amc_printers.py $<TARGET_FILE:gdb_printers_test>)
+    set_tests_properties(gdb_printers_test PROPERTIES TIMEOUT 600)
   endif()
 endif()
 
@@ -213,7 +216,9 @@ if (AMC_ENABLE_COVERAGE)
   get_directory_property(amc_tests TESTS)
   set(amc_cov_args -instr-profile=${AMC_COVERAGE_DIR}/amc.profdata)
   foreach(test ${amc_tests})
-    list(APPEND amc_cov_args -object $<TARGET_FILE:${test}>)
+    if (TARGET ${test})
+      list(APPEND amc_cov_args -object $<TARGET_FILE:${test}>)
+    endif()
   endforeach()
   list(APPEND amc_cov_args -sources ${PROJECT_SOURCE_DIR}/include)
 

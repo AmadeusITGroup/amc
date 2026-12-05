@@ -28,7 +28,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_BUILD_TYPE=Release
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -52,7 +52,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_ASAN=ON -DAMC_WARNINGS_AS_ERRORS=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -92,7 +92,7 @@ jobs:
         # libstdc++: std::deque is trivially relocatable when declared so (AddressSanitizer catches stale back pointers)
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_ASAN=ON -DAMC_WARNINGS_AS_ERRORS=ON -DAMC_STD_DEQUE_TRIVIALLY_RELOCATABLE=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -111,7 +111,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_ASAN=ON -DAMC_WARNINGS_AS_ERRORS=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -145,7 +145,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_MODULE=ON -DAMC_MODULE_NONSTD_FEATURES=${{ matrix.nonstd }} -DAMC_ENABLE_ASAN=ON -DAMC_WARNINGS_AS_ERRORS=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -157,7 +157,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=g++ -DAMC_PEDANTIC=ON -DAMC_STD_TRIVIALLY_RELOCATABLE=OFF -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_ASAN=ON -DAMC_WARNINGS_AS_ERRORS=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel $(nproc)
       - name: test
         run: cd build && ctest -j --output-on-failure
 
@@ -183,8 +183,8 @@ jobs:
           cmake -S . -B build-asan -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Debug -DAMC_ENABLE_COVERAGE=ON -DAMC_WARNINGS_AS_ERRORS=ON -DAMC_ENABLE_ASAN=ON
       - name: build, test and report coverage
         run: |
-          cmake --build build --target coverage --parallel
-          cmake --build build-asan --target coverage --parallel
+          cmake --build build --target coverage --parallel $(nproc)
+          cmake --build build-asan --target coverage --parallel $(nproc)
       - name: summary
         run: |
           for build in build build-asan; do

@@ -10,13 +10,13 @@
 
 namespace amc {
 
-inline uint64_t HashValue64(uint64_t x) {
+inline std::uint64_t HashValue64(std::uint64_t x) {
   // Murmur-inspired hashing.
-  constexpr uint64_t kMul = 0x9ddfea08eb382d69ULL;
-  uint64_t b = x * kMul;
-  b ^= (b >> 44);
+  constexpr std::uint64_t kMul = 0x9ddfea08eb382d69ULL;
+  std::uint64_t b = x * kMul;
+  b ^= (b >> 44U);
   b *= kMul;
-  b ^= (b >> 41);
+  b ^= (b >> 41U);
   b *= kMul;
   return b;
 }

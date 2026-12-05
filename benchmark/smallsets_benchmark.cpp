@@ -165,14 +165,14 @@ void LookUp(benchmark::State& state) {
 }
 
 /// Percentages of small sets of the SmallSizes benchmark.
-void SmallSizesArgs(benchmark::internal::Benchmark* b) {
+void SmallSizesArgs(benchmark::Benchmark* b) {
   for (int smallPercent : {0, 50, 80, 90, 95, 99, 100}) {
     b->Arg(smallPercent);
   }
 }
 
 /// Numbers of elements of the Fill and LookUp benchmarks, from small sets to sets much larger than kSmallSize.
-void SizesArgs(benchmark::internal::Benchmark* b) { b->RangeMultiplier(2)->Range(2, kMaxSize); }
+void SizesArgs(benchmark::Benchmark* b) { b->RangeMultiplier(2)->Range(2, kMaxSize); }
 
 #define AMC_SMALLSET_BENCHMARKS(Type)                                           \
   BENCHMARK_TEMPLATE(SmallSizes, REF##Type)->Apply(SmallSizesArgs);             \
