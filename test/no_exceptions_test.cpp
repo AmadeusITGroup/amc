@@ -15,11 +15,14 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
 
 #ifdef AMC_CXX17
+#include <amc/hashmap.hpp>
+#include <amc/hashset.hpp>
 #include <amc/smallset.hpp>
 #endif
 
@@ -127,6 +130,30 @@ int main() {
   }
   smallSet.erase("3");
   Check(smallSet.size() == 6U && smallSet.count("6") == 1U && smallSet.count("3") == 0U, "SmallSet of strings");
+
+  // Strings are not trivially relocatable with libstdc++: the erasures move the last element into the erased one
+  amc::HashMap<std::string, std::string> hashMap;
+  amc::SmallHashMap<std::string, int, 4> smallHashMap;
+  for (int i = 0; i < 100; ++i) {
+    hashMap[std::to_string(i % 70)] = std::string(40, static_cast<char>('a' + i % 26));
+    smallHashMap.try_emplace(std::to_string(i % 50), i);
+  }
+  erase_if(hashMap, [](const std::pair<const std::string, std::string>& kv) { return kv.first.size() == 1; });
+  smallHashMap.erase(smallHashMap.begin(), std::next(smallHashMap.begin(), 10));
+  Check(hashMap.size() == 60U && hashMap.count("69") == 1U && hashMap.count("7") == 0U && smallHashMap.size() == 40U,
+        "HashMap and SmallHashMap of strings");
+  amc::HashSet<std::string> hashSet{"one", "two", "three"};
+  hashSet.merge(amc::HashSet<std::string>{"three", "four"});
+  Check(hashSet.size() == 4U && hashSet.contains("four"), "HashSet of strings");
+  amc::FlatHashMap<int, int> flatHashMap;
+  for (int i = 0; i < 100; ++i) {
+    flatHashMap[i] = i;
+  }
+  amc::FlatHashMap<int, int> flatCopy(flatHashMap);
+  erase_if(flatCopy, [](const std::pair<const int, int>& kv) { return kv.first % 2 == 0; });
+  flatCopy.rehash(1000);
+  Check(flatCopy.size() == 50U && flatCopy.at(51) == 51 && !flatCopy.contains(50) && flatHashMap.size() == 100U,
+        "FlatHashMap");
 #endif
 
   // An error which would throw aborts the program: the handler exits with the result of the checks above.

@@ -71,7 +71,7 @@ jobs:
       - name: cmake
         run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=Release -DAMC_ENABLE_ASAN=ON
       - name: build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 1  # one compilation at a time to stay within runner memory limits
       - name: test
         run: cd build && ctest -j --output-on-failure
 

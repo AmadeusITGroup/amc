@@ -57,6 +57,9 @@
 #include <amc/vectorcommon.hpp>
 
 #ifdef AMC_CXX17
+#include <amc/hashmap.hpp>
+#include <amc/hashset.hpp>
+#include <amc/hashtable.hpp>
 #include <amc/setnode.hpp>
 #include <amc/smallset.hpp>
 #endif
@@ -84,6 +87,21 @@ int main() {
   smallSet.merge(otherSmallSet);
 
   success = success && smallSet.size() == 1 && otherSmallSet.empty();
+
+  amc::HashMap<int, int> hashMap;
+  hashMap[1] = 2;
+  amc::SmallHashMap<int, int, 2> smallHashMap;
+  smallHashMap.merge(hashMap);
+  amc::HashSet<int> hashSet{1, 2};
+  amc::SmallHashSet<int, 2> smallHashSet;
+  smallHashSet.insert(hashSet.extract(1));
+  amc::FlatHashMap<int, int> flatHashMap(smallHashMap.begin(), smallHashMap.end());
+  flatHashMap[3] = 4;
+  amc::FlatHashSet<int> flatHashSet{1, 2};
+  flatHashSet.erase(flatHashSet.begin());
+
+  success = success && smallHashMap.at(1) == 2 && hashMap.empty() && smallHashSet.size() == 1 && hashSet.size() == 1 &&
+            flatHashMap.at(3) == 4 && flatHashSet.size() == 1;
 #endif
 
   return success ? 0 : 1;

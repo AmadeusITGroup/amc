@@ -179,7 +179,10 @@ template <class T, std::uintmax_t N, class Compare = std::less<T>, class Alloc =
           class SetType = typename std::set<T, Compare, Alloc>>
 class SmallSet {
  private:
-  using VecType = FixedCapacityVector<T, N, vec::UncheckedGrowingPolicy>;
+  // The default size type of FixedCapacityVector, given explicitly: for a class template imported from a module,
+  // MSVC fails to substitute N in default template arguments of alias templates (error C2975)
+  using VecSizeType = typename vec::SmallestSizeType<N>::type;
+  using VecType = FixedCapacityVector<T, N, vec::UncheckedGrowingPolicy, VecSizeType>;
   using VecIt = typename VecType::const_iterator;
   using SetIt = typename SetType::const_iterator;
   // The exception specification of the defaulted move constructor must be the one it would have if it were implicit.
@@ -617,7 +620,7 @@ class SmallSet {
 
  private:
   using miterator = typename VecType::iterator;  // Custom iterator to allow modification of content (when small)
-  using PtrVec = FixedCapacityVector<const_pointer, N, vec::UncheckedGrowingPolicy>;
+  using PtrVec = FixedCapacityVector<const_pointer, N, vec::UncheckedGrowingPolicy, VecSizeType>;
 
   template <class I>
   static inline SetIt ToSetIt(I it, typename std::enable_if<std::is_same<I, const T*>::value>::type* = 0) {

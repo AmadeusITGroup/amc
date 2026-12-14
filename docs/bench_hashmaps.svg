@@ -1,0 +1,404 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="1906" viewBox="0 0 880 1906" role="img" aria-labelledby="title desc">
+<title id="title">amc::HashMap and FlatHashMap vs std::unordered_map and absl::flat_hash_map</title>
+<desc id="desc">Benchmark times of std::unordered_map, absl::flat_hash_map, amc::FlatHashMap and amc::HashMap for several operations, types and numbers of elements.</desc>
+<style>
+:root { --bg: #f6f8fa; --ink: #1f2328; --ink2: #59636e; --grid: #e1e4e8; --axis: #c8d1da;
+        --s-ref: #eb6834; --s-uno: #1baf7a; --s-amc: #2a78d6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161b22; --ink: #f0f6fc; --ink2: #9198a1; --grid: #262c36; --axis: #3d444d;
+          --s-ref: #d95926; --s-uno: #199e70; --s-amc: #3987e5; }
+}
+text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: var(--ink); }
+.bg { fill: var(--bg); }
+.title { font-size: 18px; font-weight: 600; }
+.subtitle { font-size: 13px; fill: var(--ink2); }
+.panel { font-size: 13px; font-weight: 600; }
+.label { font-size: 13px; }
+.tick { font-size: 11px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
+.ratio { font-size: 13px; font-variant-numeric: tabular-nums; }
+.ratio tspan.word { fill: var(--ink2); }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.link { stroke: var(--axis); stroke-width: 2; stroke-linecap: round; }
+.dot { stroke: var(--bg); stroke-width: 1.5; }
+.ring { fill: var(--bg); stroke-width: 2.5; }
+.ring.ref { stroke: var(--s-ref); } .ring.uno { stroke: var(--s-uno); }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot.amc { fill: var(--s-amc); } .dot.amcv { fill: var(--s-uno); }
+.line.ref { stroke: var(--s-ref); fill: none; } .line.uno { stroke: var(--s-uno); fill: none; }
+.line.amc { stroke: var(--s-amc); fill: none; }
+.square { fill: var(--bg); stroke-width: 2.5; }
+.square.absl { stroke: var(--s-ref); }
+.triangle { fill: var(--bg); stroke-width: 2.25; stroke-linejoin: round; }
+.triangle.amcflat { stroke: var(--s-amc); }
+</style>
+<rect class="bg" width="880" height="1906" rx="12"/>
+<text x="28.0" y="44.0" class="title" text-anchor="start">amc::HashMap and FlatHashMap vs std::unordered_map and absl::flat_hash_map</text>
+<text x="28.0" y="66.0" class="subtitle" text-anchor="start">Pseudo random keys, default hash functions. Build inserts the keys in an empty map, without reserving.</text>
+<text x="28.0" y="84.0" class="subtitle" text-anchor="start">Build from a vector or a FlatHashMap: the constructor from their iterators.</text>
+<text x="28.0" y="102.0" class="subtitle" text-anchor="start">Lookup then compute: half of the lookups hit, each followed by 16 dependent multiply-xorshifts.</text>
+<text x="28.0" y="120.0" class="subtitle" text-anchor="start">New or churned: 36 400 or 1 165 000 elements (74 % load for amc), before or after 20 erasures + insertions per element.</text>
+<text x="28.0" y="138.0" class="subtitle" text-anchor="start">Time per lookup or erase + insert, per element for the builds and Iterate, per inserted value for the sets.</text>
+<text x="28.0" y="156.0" class="subtitle" text-anchor="start">Log scale - lower is better · GCC 13 · AMD Ryzen AI 9 HX PRO 370 (L2 1 MiB, L3 16 MiB)</text>
+<circle cx="34.0" cy="182.0" r="5.5" class="ring uno"/>
+<text x="46.0" y="186.0" class="label" text-anchor="start">std::unordered_map</text>
+<rect x="218.8" y="177.2" width="9.5" height="9.5" class="square absl"/>
+<text x="235.6" y="186.0" class="label" text-anchor="start">absl::flat_hash_map</text>
+<polygon points="421.4,174.0 428.3,186.0 414.5,186.0" class="triangle amcflat"/>
+<text x="433.4" y="186.0" class="label" text-anchor="start">amc::FlatHashMap</text>
+<circle cx="34.0" cy="204.0" r="4.5" class="dot amc"/>
+<text x="46.0" y="208.0" class="label" text-anchor="start">amc::HashMap</text>
+<text x="852.0" y="186.0" class="subtitle" text-anchor="end">amc::HashMap vs std::unordered_map</text>
+<text x="28.0" y="248.0" class="panel" text-anchor="start">uint32_t keys and values</text>
+<line x1="352.5" y1="260.0" x2="352.5" y2="1220.0" class="grid"/>
+<text x="352.5" y="1237.0" class="tick" text-anchor="middle">1 ns</text>
+<line x1="476.4" y1="260.0" x2="476.4" y2="1220.0" class="grid"/>
+<text x="476.4" y="1237.0" class="tick" text-anchor="middle">10 ns</text>
+<line x1="600.2" y1="260.0" x2="600.2" y2="1220.0" class="grid"/>
+<text x="600.2" y="1237.0" class="tick" text-anchor="middle">100 ns</text>
+<line x1="724.0" y1="260.0" x2="724.0" y2="1220.0" class="grid"/>
+<text x="724.0" y="1237.0" class="tick" text-anchor="middle">1 µs</text>
+<line x1="258.0" y1="1220.0" x2="732.0" y2="1220.0" class="axis"/>
+<text x="28.0" y="279.5" class="label" text-anchor="start">Build 100</text>
+<line x1="435.9" y1="275.0" x2="487.5" y2="275.0" class="link"/>
+<circle cx="487.5" cy="275.0" r="5.5" class="ring uno"/>
+<rect x="456.2" y="270.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="435.9,267.0 442.9,279.0 429.0,279.0" class="triangle amcflat"/>
+<circle cx="441.6" cy="275.0" r="4.5" class="dot amc"/>
+<text x="852" y="279.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.4×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="309.5" class="label" text-anchor="start">Build 10 000</text>
+<line x1="473.6" y1="305.0" x2="531.9" y2="305.0" class="link"/>
+<circle cx="531.9" cy="305.0" r="5.5" class="ring uno"/>
+<rect x="468.8" y="300.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="487.1,297.0 494.1,309.0 480.2,309.0" class="triangle amcflat"/>
+<circle cx="475.2" cy="305.0" r="4.5" class="dot amc"/>
+<text x="852" y="309.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.9×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="339.5" class="label" text-anchor="start">Build 1 000 000</text>
+<line x1="502.3" y1="335.0" x2="644.5" y2="335.0" class="link"/>
+<circle cx="644.5" cy="335.0" r="5.5" class="ring uno"/>
+<rect x="509.3" y="330.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="503.1,327.0 510.0,339.0 496.2,339.0" class="triangle amcflat"/>
+<circle cx="502.3" cy="335.0" r="4.5" class="dot amc"/>
+<text x="852" y="339.5" class="ratio" text-anchor="end"><tspan font-weight="600">14×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="369.5" class="label" text-anchor="start">Build 100 from a vector</text>
+<line x1="399.2" y1="365.0" x2="487.1" y2="365.0" class="link"/>
+<circle cx="487.1" cy="365.0" r="5.5" class="ring uno"/>
+<rect x="435.1" y="360.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="404.6,357.0 411.5,369.0 397.7,369.0" class="triangle amcflat"/>
+<circle cx="399.2" cy="365.0" r="4.5" class="dot amc"/>
+<text x="852" y="369.5" class="ratio" text-anchor="end"><tspan font-weight="600">5.1×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="399.5" class="label" text-anchor="start">Build 10 000 from a vector</text>
+<line x1="399.7" y1="395.0" x2="531.5" y2="395.0" class="link"/>
+<circle cx="531.5" cy="395.0" r="5.5" class="ring uno"/>
+<rect x="408.8" y="390.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="399.7,387.0 406.6,399.0 392.8,399.0" class="triangle amcflat"/>
+<circle cx="414.4" cy="395.0" r="4.5" class="dot amc"/>
+<text x="852" y="399.5" class="ratio" text-anchor="end"><tspan font-weight="600">8.8×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="429.5" class="label" text-anchor="start">Build 1 000 000 from a vector</text>
+<line x1="426.9" y1="425.0" x2="645.9" y2="425.0" class="link"/>
+<circle cx="645.9" cy="425.0" r="5.5" class="ring uno"/>
+<rect x="467.6" y="420.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="426.9,417.0 433.8,429.0 419.9,429.0" class="triangle amcflat"/>
+<circle cx="463.3" cy="425.0" r="4.5" class="dot amc"/>
+<text x="852" y="429.5" class="ratio" text-anchor="end"><tspan font-weight="600">30×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="459.5" class="label" text-anchor="start">Build 100 from a FlatHashMap</text>
+<line x1="414.2" y1="455.0" x2="488.4" y2="455.0" class="link"/>
+<circle cx="488.4" cy="455.0" r="5.5" class="ring uno"/>
+<rect x="455.5" y="450.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="419.0,447.0 426.0,459.0 412.1,459.0" class="triangle amcflat"/>
+<circle cx="414.2" cy="455.0" r="4.5" class="dot amc"/>
+<text x="852" y="459.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.0×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="489.5" class="label" text-anchor="start">Build 10 000 from a FlatHashMap</text>
+<line x1="417.5" y1="485.0" x2="533.6" y2="485.0" class="link"/>
+<circle cx="533.6" cy="485.0" r="5.5" class="ring uno"/>
+<rect x="466.4" y="480.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="424.4,477.0 431.3,489.0 417.5,489.0" class="triangle amcflat"/>
+<circle cx="417.5" cy="485.0" r="4.5" class="dot amc"/>
+<text x="852" y="489.5" class="ratio" text-anchor="end"><tspan font-weight="600">8.7×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="519.5" class="label" text-anchor="start">Build 1 000 000 from a FlatHashMap</text>
+<line x1="452.4" y1="515.0" x2="645.9" y2="515.0" class="link"/>
+<circle cx="645.9" cy="515.0" r="5.5" class="ring uno"/>
+<rect x="488.5" y="510.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="452.4,507.0 459.4,519.0 445.5,519.0" class="triangle amcflat"/>
+<circle cx="459.3" cy="515.0" r="4.5" class="dot amc"/>
+<text x="852" y="519.5" class="ratio" text-anchor="end"><tspan font-weight="600">32×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="549.5" class="label" text-anchor="start">Lookup hit in 100</text>
+<line x1="365.7" y1="545.0" x2="389.5" y2="545.0" class="link"/>
+<circle cx="389.5" cy="545.0" r="5.5" class="ring uno"/>
+<rect x="365.4" y="540.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="369.4,537.0 376.3,549.0 362.5,549.0" class="triangle amcflat"/>
+<circle cx="365.7" cy="545.0" r="4.5" class="dot amc"/>
+<text x="852" y="549.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.6×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="579.5" class="label" text-anchor="start">Lookup hit in 10 000</text>
+<line x1="373.1" y1="575.0" x2="398.3" y2="575.0" class="link"/>
+<circle cx="398.3" cy="575.0" r="5.5" class="ring uno"/>
+<rect x="368.3" y="570.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="379.3,567.0 386.2,579.0 372.4,579.0" class="triangle amcflat"/>
+<circle cx="378.2" cy="575.0" r="4.5" class="dot amc"/>
+<text x="852" y="579.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.5×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="609.5" class="label" text-anchor="start">Lookup hit in 1 000 000</text>
+<line x1="476.4" y1="605.0" x2="537.6" y2="605.0" class="link"/>
+<circle cx="537.6" cy="605.0" r="5.5" class="ring uno"/>
+<rect x="482.6" y="600.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="476.4,597.0 483.4,609.0 469.5,609.0" class="triangle amcflat"/>
+<circle cx="494.8" cy="605.0" r="4.5" class="dot amc"/>
+<text x="852" y="609.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.2×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="639.5" class="label" text-anchor="start">Lookup miss in 100</text>
+<line x1="358.9" y1="635.0" x2="403.3" y2="635.0" class="link"/>
+<circle cx="403.3" cy="635.0" r="5.5" class="ring uno"/>
+<rect x="371.4" y="630.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="370.5,627.0 377.4,639.0 363.5,639.0" class="triangle amcflat"/>
+<circle cx="358.9" cy="635.0" r="4.5" class="dot amc"/>
+<text x="852" y="639.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="669.5" class="label" text-anchor="start">Lookup miss in 10 000</text>
+<line x1="368.2" y1="665.0" x2="409.2" y2="665.0" class="link"/>
+<circle cx="409.2" cy="665.0" r="5.5" class="ring uno"/>
+<rect x="375.2" y="660.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="368.9,657.0 375.9,669.0 362.0,669.0" class="triangle amcflat"/>
+<circle cx="368.2" cy="665.0" r="4.5" class="dot amc"/>
+<text x="852" y="669.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.1×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="699.5" class="label" text-anchor="start">Lookup miss in 1 000 000</text>
+<line x1="413.4" y1="695.0" x2="540.4" y2="695.0" class="link"/>
+<circle cx="540.4" cy="695.0" r="5.5" class="ring uno"/>
+<rect x="417.1" y="690.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="418.6,687.0 425.5,699.0 411.7,699.0" class="triangle amcflat"/>
+<circle cx="413.4" cy="695.0" r="4.5" class="dot amc"/>
+<text x="852" y="699.5" class="ratio" text-anchor="end"><tspan font-weight="600">11×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="729.5" class="label" text-anchor="start">Lookup then compute in 100</text>
+<line x1="501.2" y1="725.0" x2="501.9" y2="725.0" class="link"/>
+<circle cx="501.9" cy="725.0" r="5.5" class="ring uno"/>
+<rect x="496.5" y="720.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="501.2,717.0 508.1,729.0 494.3,729.0" class="triangle amcflat"/>
+<circle cx="501.2" cy="725.0" r="4.5" class="dot amc"/>
+<text x="852" y="729.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
+<text x="28.0" y="759.5" class="label" text-anchor="start">Lookup then compute in 10 000</text>
+<line x1="501.2" y1="755.0" x2="502.1" y2="755.0" class="link"/>
+<circle cx="502.1" cy="755.0" r="5.5" class="ring uno"/>
+<rect x="496.5" y="750.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="501.2,747.0 508.1,759.0 494.3,759.0" class="triangle amcflat"/>
+<circle cx="501.2" cy="755.0" r="4.5" class="dot amc"/>
+<text x="852" y="759.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
+<text x="28.0" y="789.5" class="label" text-anchor="start">Lookup then compute in 1 000 000</text>
+<line x1="517.9" y1="785.0" x2="613.4" y2="785.0" class="link"/>
+<circle cx="613.4" cy="785.0" r="5.5" class="ring uno"/>
+<rect x="529.2" y="780.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="517.9,777.0 524.8,789.0 511.0,789.0" class="triangle amcflat"/>
+<circle cx="541.7" cy="785.0" r="4.5" class="dot amc"/>
+<text x="852" y="789.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.8×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="819.5" class="label" text-anchor="start">Erase + insert in 100</text>
+<line x1="447.6" y1="815.0" x2="502.3" y2="815.0" class="link"/>
+<circle cx="502.3" cy="815.0" r="5.5" class="ring uno"/>
+<rect x="462.9" y="810.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="447.6,807.0 454.6,819.0 440.7,819.0" class="triangle amcflat"/>
+<circle cx="455.6" cy="815.0" r="4.5" class="dot amc"/>
+<text x="852" y="819.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.4×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="849.5" class="label" text-anchor="start">Erase + insert in 10 000</text>
+<line x1="443.2" y1="845.0" x2="545.0" y2="845.0" class="link"/>
+<circle cx="545.0" cy="845.0" r="5.5" class="ring uno"/>
+<rect x="526.8" y="840.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="443.2,837.0 450.1,849.0 436.2,849.0" class="triangle amcflat"/>
+<circle cx="449.3" cy="845.0" r="4.5" class="dot amc"/>
+<text x="852" y="849.5" class="ratio" text-anchor="end"><tspan font-weight="600">5.9×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="879.5" class="label" text-anchor="start">Erase + insert in 1 000 000</text>
+<line x1="498.4" y1="875.0" x2="644.5" y2="875.0" class="link"/>
+<circle cx="644.5" cy="875.0" r="5.5" class="ring uno"/>
+<rect x="549.5" y="870.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="516.7,867.0 523.6,879.0 509.8,879.0" class="triangle amcflat"/>
+<circle cx="498.4" cy="875.0" r="4.5" class="dot amc"/>
+<text x="852" y="879.5" class="ratio" text-anchor="end"><tspan font-weight="600">15×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="909.5" class="label" text-anchor="start">Lookup hit in 36 400, new</text>
+<line x1="375.7" y1="905.0" x2="455.9" y2="905.0" class="link"/>
+<circle cx="455.9" cy="905.0" r="5.5" class="ring uno"/>
+<rect x="371.0" y="900.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="379.8,897.0 386.7,909.0 372.8,909.0" class="triangle amcflat"/>
+<circle cx="386.4" cy="905.0" r="4.5" class="dot amc"/>
+<text x="852" y="909.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.6×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="939.5" class="label" text-anchor="start">Lookup hit in 36 400, churned</text>
+<line x1="375.8" y1="935.0" x2="455.4" y2="935.0" class="link"/>
+<circle cx="455.4" cy="935.0" r="5.5" class="ring uno"/>
+<rect x="371.0" y="930.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="382.5,927.0 389.4,939.0 375.6,939.0" class="triangle amcflat"/>
+<circle cx="392.8" cy="935.0" r="4.5" class="dot amc"/>
+<text x="852" y="939.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.2×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="969.5" class="label" text-anchor="start">Lookup hit in 1 165 000, new</text>
+<line x1="472.2" y1="965.0" x2="544.4" y2="965.0" class="link"/>
+<circle cx="544.4" cy="965.0" r="5.5" class="ring uno"/>
+<rect x="480.4" y="960.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="472.2,957.0 479.1,969.0 465.3,969.0" class="triangle amcflat"/>
+<circle cx="498.7" cy="965.0" r="4.5" class="dot amc"/>
+<text x="852" y="969.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="999.5" class="label" text-anchor="start">Lookup hit in 1 165 000, churned</text>
+<line x1="480.1" y1="995.0" x2="545.0" y2="995.0" class="link"/>
+<circle cx="545.0" cy="995.0" r="5.5" class="ring uno"/>
+<rect x="477.4" y="990.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="480.1,987.0 487.0,999.0 473.1,999.0" class="triangle amcflat"/>
+<circle cx="504.5" cy="995.0" r="4.5" class="dot amc"/>
+<text x="852" y="999.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.1×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1029.5" class="label" text-anchor="start">Lookup miss in 36 400, new</text>
+<line x1="372.2" y1="1025.0" x2="482.8" y2="1025.0" class="link"/>
+<circle cx="482.8" cy="1025.0" r="5.5" class="ring uno"/>
+<rect x="382.7" y="1020.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="378.1,1017.0 385.0,1029.0 371.1,1029.0" class="triangle amcflat"/>
+<circle cx="372.2" cy="1025.0" r="4.5" class="dot amc"/>
+<text x="852" y="1029.5" class="ratio" text-anchor="end"><tspan font-weight="600">7.8×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1059.5" class="label" text-anchor="start">Lookup miss in 36 400, churned</text>
+<line x1="409.6" y1="1055.0" x2="483.4" y2="1055.0" class="link"/>
+<circle cx="483.4" cy="1055.0" r="5.5" class="ring uno"/>
+<rect x="450.2" y="1050.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="409.6,1047.0 416.5,1059.0 402.6,1059.0" class="triangle amcflat"/>
+<circle cx="410.2" cy="1055.0" r="4.5" class="dot amc"/>
+<text x="852" y="1059.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.9×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1089.5" class="label" text-anchor="start">Lookup miss in 1 165 000, new</text>
+<line x1="423.1" y1="1085.0" x2="551.6" y2="1085.0" class="link"/>
+<circle cx="551.6" cy="1085.0" r="5.5" class="ring uno"/>
+<rect x="425.5" y="1080.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="425.2,1077.0 432.1,1089.0 418.3,1089.0" class="triangle amcflat"/>
+<circle cx="423.1" cy="1085.0" r="4.5" class="dot amc"/>
+<text x="852" y="1089.5" class="ratio" text-anchor="end"><tspan font-weight="600">11×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1119.5" class="label" text-anchor="start">Lookup miss in 1 165 000, churned</text>
+<line x1="447.3" y1="1115.0" x2="550.0" y2="1115.0" class="link"/>
+<circle cx="550.0" cy="1115.0" r="5.5" class="ring uno"/>
+<rect x="465.2" y="1110.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="447.3,1107.0 454.3,1119.0 440.4,1119.0" class="triangle amcflat"/>
+<circle cx="451.3" cy="1115.0" r="4.5" class="dot amc"/>
+<text x="852" y="1119.5" class="ratio" text-anchor="end"><tspan font-weight="600">6.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1149.5" class="label" text-anchor="start">Iterate 100</text>
+<line x1="271.5" y1="1145.0" x2="344.1" y2="1145.0" class="link"/>
+<circle cx="340.0" cy="1145.0" r="5.5" class="ring uno"/>
+<rect x="278.3" y="1140.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="344.1,1137.0 351.0,1149.0 337.1,1149.0" class="triangle amcflat"/>
+<circle cx="271.5" cy="1145.0" r="4.5" class="dot amc"/>
+<text x="852" y="1149.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.6×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1179.5" class="label" text-anchor="start">Iterate 10 000</text>
+<line x1="268.0" y1="1175.0" x2="384.6" y2="1175.0" class="link"/>
+<circle cx="384.6" cy="1175.0" r="5.5" class="ring uno"/>
+<rect x="287.1" y="1170.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="352.7,1167.0 359.6,1179.0 345.8,1179.0" class="triangle amcflat"/>
+<circle cx="268.0" cy="1175.0" r="4.5" class="dot amc"/>
+<text x="852" y="1179.5" class="ratio" text-anchor="end"><tspan font-weight="600">8.7×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1209.5" class="label" text-anchor="start">Iterate 1 000 000</text>
+<line x1="269.1" y1="1205.0" x2="558.3" y2="1205.0" class="link"/>
+<circle cx="558.3" cy="1205.0" r="5.5" class="ring uno"/>
+<rect x="437.0" y="1200.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="365.3,1197.0 372.2,1209.0 358.3,1209.0" class="triangle amcflat"/>
+<circle cx="269.1" cy="1205.0" r="4.5" class="dot amc"/>
+<text x="852" y="1209.5" class="ratio" text-anchor="end"><tspan font-weight="600">216×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1282.0" class="panel" text-anchor="start">std::string keys of 20 to 30 characters, uint32_t values</text>
+<line x1="352.5" y1="1294.0" x2="352.5" y2="1594.0" class="grid"/>
+<text x="352.5" y="1611.0" class="tick" text-anchor="middle">1 ns</text>
+<line x1="476.4" y1="1294.0" x2="476.4" y2="1594.0" class="grid"/>
+<text x="476.4" y="1611.0" class="tick" text-anchor="middle">10 ns</text>
+<line x1="600.2" y1="1294.0" x2="600.2" y2="1594.0" class="grid"/>
+<text x="600.2" y="1611.0" class="tick" text-anchor="middle">100 ns</text>
+<line x1="724.0" y1="1294.0" x2="724.0" y2="1594.0" class="grid"/>
+<text x="724.0" y="1611.0" class="tick" text-anchor="middle">1 µs</text>
+<line x1="258.0" y1="1594.0" x2="732.0" y2="1594.0" class="axis"/>
+<text x="28.0" y="1313.5" class="label" text-anchor="start">Build 100</text>
+<line x1="528.1" y1="1309.0" x2="541.8" y2="1309.0" class="link"/>
+<circle cx="528.2" cy="1309.0" r="5.5" class="ring uno"/>
+<rect x="537.0" y="1304.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="528.1" cy="1309.0" r="4.5" class="dot amc"/>
+<text x="852" y="1313.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
+<text x="28.0" y="1343.5" class="label" text-anchor="start">Build 10 000</text>
+<line x1="545.2" y1="1339.0" x2="574.7" y2="1339.0" class="link"/>
+<circle cx="574.7" cy="1339.0" r="5.5" class="ring uno"/>
+<rect x="544.2" y="1334.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="545.2" cy="1339.0" r="4.5" class="dot amc"/>
+<text x="852" y="1343.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.7×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1373.5" class="label" text-anchor="start">Build 1 000 000</text>
+<line x1="585.7" y1="1369.0" x2="701.2" y2="1369.0" class="link"/>
+<circle cx="701.2" cy="1369.0" r="5.5" class="ring uno"/>
+<rect x="652.2" y="1364.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="585.7" cy="1369.0" r="4.5" class="dot amc"/>
+<text x="852" y="1373.5" class="ratio" text-anchor="end"><tspan font-weight="600">8.6×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1403.5" class="label" text-anchor="start">Lookup hit in 100</text>
+<line x1="429.9" y1="1399.0" x2="459.7" y2="1399.0" class="link"/>
+<circle cx="459.7" cy="1399.0" r="5.5" class="ring uno"/>
+<rect x="425.1" y="1394.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="459.4" cy="1399.0" r="4.5" class="dot amc"/>
+<text x="852" y="1403.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
+<text x="28.0" y="1433.5" class="label" text-anchor="start">Lookup hit in 10 000</text>
+<line x1="473.4" y1="1429.0" x2="516.2" y2="1429.0" class="link"/>
+<circle cx="516.2" cy="1429.0" r="5.5" class="ring uno"/>
+<rect x="468.6" y="1424.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="502.3" cy="1429.0" r="4.5" class="dot amc"/>
+<text x="852" y="1433.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1463.5" class="label" text-anchor="start">Lookup hit in 1 000 000</text>
+<line x1="607.6" y1="1459.0" x2="642.5" y2="1459.0" class="link"/>
+<circle cx="642.5" cy="1459.0" r="5.5" class="ring uno"/>
+<rect x="602.9" y="1454.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="631.9" cy="1459.0" r="4.5" class="dot amc"/>
+<text x="852" y="1463.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1493.5" class="label" text-anchor="start">Lookup miss in 100</text>
+<line x1="407.1" y1="1489.0" x2="451.7" y2="1489.0" class="link"/>
+<circle cx="451.7" cy="1489.0" r="5.5" class="ring uno"/>
+<rect x="402.4" y="1484.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="439.6" cy="1489.0" r="4.5" class="dot amc"/>
+<text x="852" y="1493.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1523.5" class="label" text-anchor="start">Lookup miss in 10 000</text>
+<line x1="430.1" y1="1519.0" x2="521.0" y2="1519.0" class="link"/>
+<circle cx="521.0" cy="1519.0" r="5.5" class="ring uno"/>
+<rect x="425.3" y="1514.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="457.2" cy="1519.0" r="4.5" class="dot amc"/>
+<text x="852" y="1523.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1553.5" class="label" text-anchor="start">Lookup miss in 1 000 000</text>
+<line x1="556.8" y1="1549.0" x2="637.4" y2="1549.0" class="link"/>
+<circle cx="637.4" cy="1549.0" r="5.5" class="ring uno"/>
+<rect x="552.0" y="1544.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="588.6" cy="1549.0" r="4.5" class="dot amc"/>
+<text x="852" y="1553.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.5×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1583.5" class="label" text-anchor="start">Erase + insert in 100 000</text>
+<line x1="554.9" y1="1579.0" x2="603.2" y2="1579.0" class="link"/>
+<circle cx="603.2" cy="1579.0" r="5.5" class="ring uno"/>
+<rect x="591.2" y="1574.2" width="9.5" height="9.5" class="square absl"/>
+<circle cx="554.9" cy="1579.0" r="4.5" class="dot amc"/>
+<text x="852" y="1583.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.5×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1656.0" class="panel" text-anchor="start">uint32_t keys, complex trivially relocatable values</text>
+<line x1="352.5" y1="1668.0" x2="352.5" y2="1728.0" class="grid"/>
+<text x="352.5" y="1745.0" class="tick" text-anchor="middle">1 ns</text>
+<line x1="476.4" y1="1668.0" x2="476.4" y2="1728.0" class="grid"/>
+<text x="476.4" y="1745.0" class="tick" text-anchor="middle">10 ns</text>
+<line x1="600.2" y1="1668.0" x2="600.2" y2="1728.0" class="grid"/>
+<text x="600.2" y="1745.0" class="tick" text-anchor="middle">100 ns</text>
+<line x1="724.0" y1="1668.0" x2="724.0" y2="1728.0" class="grid"/>
+<text x="724.0" y="1745.0" class="tick" text-anchor="middle">1 µs</text>
+<line x1="258.0" y1="1728.0" x2="732.0" y2="1728.0" class="axis"/>
+<text x="28.0" y="1687.5" class="label" text-anchor="start">Build 100 000</text>
+<line x1="655.1" y1="1683.0" x2="666.7" y2="1683.0" class="link"/>
+<circle cx="666.7" cy="1683.0" r="5.5" class="ring uno"/>
+<rect x="651.9" y="1678.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="655.1,1675.0 662.0,1687.0 648.1,1687.0" class="triangle amcflat"/>
+<circle cx="658.0" cy="1683.0" r="4.5" class="dot amc"/>
+<text x="852" y="1687.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1717.5" class="label" text-anchor="start">Erase + insert in 100 000</text>
+<line x1="581.4" y1="1713.0" x2="622.8" y2="1713.0" class="link"/>
+<circle cx="622.8" cy="1713.0" r="5.5" class="ring uno"/>
+<rect x="604.8" y="1708.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="605.9,1705.0 612.9,1717.0 599.0,1717.0" class="triangle amcflat"/>
+<circle cx="581.4" cy="1713.0" r="4.5" class="dot amc"/>
+<text x="852" y="1717.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.2×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1790.0" class="panel" text-anchor="start">uint32_t sets: std::unordered_set, absl::flat_hash_set, amc::FlatHashSet, amc::HashSet</text>
+<line x1="352.5" y1="1802.0" x2="352.5" y2="1862.0" class="grid"/>
+<text x="352.5" y="1879.0" class="tick" text-anchor="middle">1 ns</text>
+<line x1="476.4" y1="1802.0" x2="476.4" y2="1862.0" class="grid"/>
+<text x="476.4" y="1879.0" class="tick" text-anchor="middle">10 ns</text>
+<line x1="600.2" y1="1802.0" x2="600.2" y2="1862.0" class="grid"/>
+<text x="600.2" y="1879.0" class="tick" text-anchor="middle">100 ns</text>
+<line x1="724.0" y1="1802.0" x2="724.0" y2="1862.0" class="grid"/>
+<text x="724.0" y="1879.0" class="tick" text-anchor="middle">1 µs</text>
+<line x1="258.0" y1="1862.0" x2="732.0" y2="1862.0" class="axis"/>
+<text x="28.0" y="1821.5" class="label" text-anchor="start">Insert 1 000, erase half</text>
+<line x1="448.8" y1="1817.0" x2="512.8" y2="1817.0" class="link"/>
+<circle cx="512.8" cy="1817.0" r="5.5" class="ring uno"/>
+<rect x="459.1" y="1812.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="458.3,1809.0 465.2,1821.0 451.4,1821.0" class="triangle amcflat"/>
+<circle cx="448.8" cy="1817.0" r="4.5" class="dot amc"/>
+<text x="852" y="1821.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.3×</tspan> <tspan class="word">faster</tspan></text>
+<text x="28.0" y="1851.5" class="label" text-anchor="start">Insert 100 000, erase half</text>
+<line x1="467.2" y1="1847.0" x2="553.9" y2="1847.0" class="link"/>
+<circle cx="553.9" cy="1847.0" r="5.5" class="ring uno"/>
+<rect x="462.4" y="1842.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="472.6,1839.0 479.5,1851.0 465.7,1851.0" class="triangle amcflat"/>
+<circle cx="476.5" cy="1847.0" r="4.5" class="dot amc"/>
+<text x="852" y="1851.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.2×</tspan> <tspan class="word">faster</tspan></text>
+</svg>

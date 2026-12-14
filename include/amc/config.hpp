@@ -31,16 +31,15 @@
 #define AMC_UNLIKELY(x) (!!(x))
 #endif
 
-// Hints that a condition is random: Clang then compiles it into a conditional move rather than a branch (whose
-// prediction would fail half of the time), which it does not otherwise in loops. Not parenthesized: Clang only takes
-// the hint when the builtin call is directly the condition of the 'if'. Only defined if the compiler supports it.
+// Hints a random condition, so that Clang emits a conditional move. Not parenthesized: the builtin must be directly
+// the 'if' condition. Only defined if supported.
 #ifdef __has_builtin
 #if __has_builtin(__builtin_unpredictable)
 #define AMC_UNPREDICTABLE(x) __builtin_unpredictable(!!(x))
 #endif
 #endif
 
-// Asks the CPU to start loading the cache line of 'addr', which will be read soon. It has no other effect.
+// Prefetches the cache line of 'addr', with no other effect.
 #if defined(__GNUC__) || defined(__clang__)
 #define AMC_PREFETCH(addr) __builtin_prefetch(addr)
 #elif defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64)) && !defined(_M_ARM64EC)
@@ -53,16 +52,19 @@
 #define AMC_PREFETCH(addr) static_cast<void>(addr)
 #endif
 
-// With GCC, compiles a function out of line, with all the calls of its body inlined into it, for the loops which move
-// elements one by one (types which are not trivially relocatable). Inlined into its callers, such a loop depends on how
-// big they are: GCC (13 and 15 at least) then inlines the move assignment of the elements (like the one of std::string)
-// into some of them only, and the loop is up to 2.4 times slower in the other ones. Out of line, its code is also
-// shared by all the vectors of a same element type. The other compilers keep an inline function: Clang inlines the
-// moves into the loop anyway, and out of line, the call makes the insertion into small vectors up to 10 % slower.
+// For element-by-element move loops (non-trivially relocatable types). GCC: out of line and flattened so callers
+// consistently inline the element moves; other compilers keep it inline to avoid call overhead on small vectors.
 #ifdef AMC_GCC
 #define AMC_FLATTEN_NOINLINE __attribute__((noinline, flatten))
 #else
 #define AMC_FLATTEN_NOINLINE inline
+#endif
+
+// Applies the empty base optimization to all empty bases on the Microsoft ABI (by default, only to the first one).
+#ifdef _MSC_VER
+#define AMC_EMPTY_BASES __declspec(empty_bases)
+#else
+#define AMC_EMPTY_BASES
 #endif
 
 #if defined(_MSC_VER)
@@ -102,10 +104,8 @@
 
 #endif
 
-// Exceptions may be disabled (-fno-exceptions for GCC and Clang, no /EH option for MSVC): the errors which throw then
-// abort the program, and the clean-up code which rethrows the exceptions of the elements is never executed. AMC_TRY
-// and AMC_CATCH_ALL become an 'if (true)' and its 'else', a single statement in both modes. AMC_RETHROW then aborts
-// too, so that a 'try' block returning a value does not fall off the end of its function in the 'else' branch.
+// Without exceptions, throwing and rethrowing abort, and catch blocks never run. AMC_TRY / AMC_CATCH_ALL become
+// if (true) / else. AMC_RETHROW must abort so that value-returning 'try' blocks do not fall off the function end.
 #if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
 #define AMC_TRY try
 #define AMC_CATCH_ALL catch (...)
@@ -119,18 +119,15 @@
 #define AMC_THROW(exception) std::abort()
 #endif
 
-// Namespace scope constants of the headers: inline from C++17, which gives them external linkage (the C++20 module must
-// not expose entities with internal linkage to the code importing it).
+// For header constants: inline from C++17, for external linkage (required by the C++20 module).
 #ifdef AMC_CXX17
 #define AMC_INLINE_VARIABLE inline
 #else
 #define AMC_INLINE_VARIABLE
 #endif
 
-// AddressSanitizer annotations of the containers: the bytes of their storages which hold no element are poisoned, so
-// that the sanitizer reports their use (see docs/containers.md). Active with the sanitizer, unless
-// AMC_NO_ASAN_ANNOTATIONS is defined, which must then be in the whole program (the annotations change the destructor
-// of FixedCapacityVector, and the invalidation checks of the hash tables their size).
+// ASan poisoning of unused container storage (see docs/containers.md). AMC_NO_ASAN_ANNOTATIONS disables it, and must
+// then be defined in the whole program (the annotations change class layouts and destructors).
 #ifndef AMC_NO_ASAN_ANNOTATIONS
 #if defined(__SANITIZE_ADDRESS__)
 #define AMC_ASAN_ANNOTATIONS 1
@@ -153,23 +150,39 @@
 #endif
 #endif
 
-// The statements of the annotations. Without them, the preprocessor removes the statements: the code of the operations
-// is then the one without the annotations, which calls of empty inline functions would change (register allocation and
-// block layout of 20 to 49 of 300 functions of the hash tables, GCC 13 and Clang 23).
+// A macro rather than empty inline functions, which would change the generated code when annotations are off.
 #ifdef AMC_ASAN_ANNOTATIONS
 #define AMC_ASAN_ANNOTATE(...) __VA_ARGS__
 #else
 #define AMC_ASAN_ANNOTATE(...)
 #endif
 
-// States an invariant the compiler cannot deduce: asserted in debug builds, assumed by the optimizer otherwise.
-// Avoids GCC -Warray-bounds false positives and dead code on the excluded paths.
-// 'cond' must have no side effects, as whether it is evaluated depends on the build and compiler.
+// With ASan annotations, hash table insertions move storage to expose dangling references and iterators (see
+// HashTable::movesForChecks). This adds a member: disable it in the whole program only, with either
+// AMC_NO_HASHTABLE_INVALIDATION_CHECKS or AMC_NO_ASAN_ANNOTATIONS.
+#if defined(AMC_HASHTABLE_INVALIDATION_CHECKS) && !defined(AMC_ASAN_ANNOTATIONS)
+#error "AMC_HASHTABLE_INVALIDATION_CHECKS requires AddressSanitizer (AMC_ASAN_ANNOTATIONS)"
+#endif
+#if defined(AMC_ASAN_ANNOTATIONS) && !defined(AMC_NO_HASHTABLE_INVALIDATION_CHECKS)
+#define AMC_HASHTABLE_INVALIDATION_CHECKS 1
+#endif
+
+// ABI inline namespace of HashTable, its aliases and hash_details. Bump it (hv2...) on any incompatible change of
+// layout or element placement (hash mixing, fingerprints, counters...). Mismatched builds then fail to link where a
+// table crosses between them, but not if it is only a member of another class.
+#ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
+#define AMC_HASHTABLE_ABI_NAMESPACE hv1_checked
+#else
+#define AMC_HASHTABLE_ABI_NAMESPACE hv1
+#endif
+
+// States an invariant: asserted in debug builds, assumed by the optimizer otherwise (also avoids GCC -Warray-bounds
+// false positives). 'cond' must have no side effects, as it may not be evaluated.
 #ifndef NDEBUG
 #include <cassert>
 #define AMC_ASSUME(cond) assert(cond)
 #elif defined(__GNUC__) || defined(__clang__)
-// LCOV_EXCL_START the branch of __builtin_unreachable, which the coverage build (with NDEBUG) never takes
+// LCOV_EXCL_START __builtin_unreachable branch, never taken in the coverage build
 #define AMC_ASSUME(cond)       \
   do {                         \
     if (!(cond)) {             \

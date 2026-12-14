@@ -9,8 +9,9 @@
 /// and the macros changing the definitions of the classes and traits defined or not like in the whole program, as
 /// compilers do not diagnose a mismatch: AMC_NONSTD_FEATURES, AMC_NO_STD_TRIVIALLY_RELOCATABLE,
 /// AMC_STD_STRING_TRIVIALLY_RELOCATABLE and AMC_STD_DEQUE_TRIVIALLY_RELOCATABLE (the CMake options define the last
-/// three for the targets linking amc::amc, amc::module included). Macros are not exported: include <amc/config.hpp> for
-/// the AMC_* ones, and the standard headers for the std names.
+/// three for the targets linking amc::amc, amc::module included), and with AddressSanitizer AMC_NO_ASAN_ANNOTATIONS and
+/// AMC_NO_HASHTABLE_INVALIDATION_CHECKS. Macros are not exported: include <amc/config.hpp> for the AMC_* ones, and the
+/// standard headers for the std names.
 module;
 
 #include "config.hpp"
@@ -22,6 +23,9 @@ module;
 #include "allocator.hpp"
 #include "fixedcapacityvector.hpp"
 #include "flatset.hpp"
+#include "hashmap.hpp"
+#include "hashset.hpp"
+#include "hashtable.hpp"
 #include "memory.hpp"
 #include "smallset.hpp"
 #include "smallvector.hpp"
@@ -32,10 +36,18 @@ module;
 export module amc;
 
 export namespace amc {
-// Containers. Vector is the class template of all the vectors: the other names are alias templates of it.
+// Containers. Vector is the class template of all the vectors, HashTable of the hash maps and sets: the other names
+// are alias templates of them.
 using amc::FixedCapacityVector;
+using amc::FlatHashMap;
+using amc::FlatHashSet;
 using amc::FlatSet;
+using amc::HashMap;
+using amc::HashSet;
+using amc::HashTable;
 using amc::inplace_vector;
+using amc::SmallHashMap;
+using amc::SmallHashSet;
 using amc::SmallSet;
 using amc::SmallVector;
 using amc::swap;

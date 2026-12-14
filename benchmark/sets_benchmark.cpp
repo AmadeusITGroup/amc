@@ -16,6 +16,9 @@
 #ifdef AMC_SMALLSET
 #include <amc/smallset.hpp>
 #endif
+#ifdef AMC_CXX17
+#include <amc/hashset.hpp>
+#endif
 
 #include "benchhelpers.hpp"
 #include "testhelpers.hpp"
@@ -34,6 +37,12 @@ using REFUnoInt = std::unordered_set<uint32_t>;
 using AMCRelocType = amc::FlatSet<ComplexTriviallyRelocatableType>;
 using AMCNonRelocType = amc::FlatSet<ComplexNonTriviallyRelocatableType>;
 using AMCInt = amc::FlatSet<uint32_t>;
+
+#ifdef AMC_CXX17
+// The hash sets of amc, compared with std::unordered_set
+using AMCHashInt = amc::HashSet<uint32_t>;
+using AMCFlatHashInt = amc::FlatHashSet<uint32_t>;
+#endif
 
 template <class SetType>
 void InsertRandom(benchmark::State& state) {
@@ -310,6 +319,18 @@ BENCHMARK_TEMPLATE(LookUp, AMCInt)->RangeMultiplier(10)->Range(100, 10000000);
 BENCHMARK_TEMPLATE(LookUpChained, REFInt)->RangeMultiplier(10)->Range(100, 10000000);
 BENCHMARK_TEMPLATE(LookUpChained, REFUnoInt)->RangeMultiplier(10)->Range(100, 10000000);
 BENCHMARK_TEMPLATE(LookUpChained, AMCInt)->RangeMultiplier(10)->Range(100, 10000000);
+
+#ifdef AMC_CXX17
+// amc::HashSet and amc::FlatHashSet, in the operations of std::unordered_set
+BENCHMARK_TEMPLATE(InsertRandom, AMCHashInt);
+BENCHMARK_TEMPLATE(InsertRandom, AMCFlatHashInt);
+BENCHMARK_TEMPLATE(EraseRandom, AMCHashInt)->RangeMultiplier(10)->Range(100, 100000);
+BENCHMARK_TEMPLATE(EraseRandom, AMCFlatHashInt)->RangeMultiplier(10)->Range(100, 100000);
+BENCHMARK_TEMPLATE(LookUp, AMCHashInt)->RangeMultiplier(10)->Range(100, 10000000);
+BENCHMARK_TEMPLATE(LookUp, AMCFlatHashInt)->RangeMultiplier(10)->Range(100, 10000000);
+BENCHMARK_TEMPLATE(LookUpChained, AMCHashInt)->RangeMultiplier(10)->Range(100, 10000000);
+BENCHMARK_TEMPLATE(LookUpChained, AMCFlatHashInt)->RangeMultiplier(10)->Range(100, 10000000);
+#endif
 
 BENCHMARK_TEMPLATE(MergeInterleaved, REFInt)->RangeMultiplier(10)->Range(1000, 100000)->UseManualTime();
 BENCHMARK_TEMPLATE(MergeInterleaved, AMCInt)->RangeMultiplier(10)->Range(1000, 100000)->UseManualTime();

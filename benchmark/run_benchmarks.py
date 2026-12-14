@@ -5,13 +5,14 @@ r"""Runs the benchmarks the way docs/benchmarks.md describes them (Method), then
 
 It
   1. builds the benchmarks of every compiler (g++ and clang++-23 by default) before running any, so that a build failure
-     (a compilation error, no network for the download of Google Benchmark...) stops it within minutes, not after the
-     benchmarks of the first compiler. Each compiler builds in Release in a temporary directory: vectors_benchmark and
-     sets_benchmark in C++17, and smallsets_benchmark in C++20, from which only the search of a SmallSet compares the
-     looked up key once with each element. The directory is in $XDG_RUNTIME_DIR when set (a RAM disk on Linux
+     (a compilation error, no network for the downloads...) stops it within minutes, not after the benchmarks of the
+     first compiler. Each compiler builds in Release in a temporary directory: vectors_benchmark, sets_benchmark and
+     hashmaps_benchmark in C++17, and smallsets_benchmark in C++20, from which only the search of a SmallSet compares
+     the looked up key once with each element. The directory is in $XDG_RUNTIME_DIR when set (a RAM disk on Linux
      desktops, to spare the SSD: a tree is about 30 MB), and removed once the executables, linked statically, are
-     copied into the outputs directory. Unless it is installed, Google Benchmark is downloaded by the first build tree
-     only, whose sources the next ones reuse;
+     copied into the outputs directory. Google Benchmark (unless it is installed) and Abseil, whose
+     absl::flat_hash_map hashmaps_benchmark compares with amc::HashMap (the option AMC_BENCHMARK_ABSEIL), are
+     downloaded by the first build tree only, whose sources the next ones reuse;
   2. runs each benchmark in its own process, as the state in which a benchmark leaves the heap changes the times of the
      next ones (by up to 20 %), pinned to a single core with 'taskset', keeping the median of 5 repetitions. By default
      one benchmark runs at a time, on a core picked among the fastest ones of the machine (see --cpu).
@@ -23,8 +24,8 @@ directory and prints the command which continues it: --resume DIR only runs the 
 executables and the options of the stopped run, then imports the results as the stopped run would have. The default
 outputs directory is in $XDG_RUNTIME_DIR though, which a reboot wipes.
 
---kind runs some of the benchmark executables only, like '--kind sets': the import then replaces the stored results of
-these executables, and keeps the other ones.
+--kind runs some of the benchmark executables only, like '--kind hashmaps': the import then replaces the stored results
+of these executables, and keeps the other ones.
 
 The machine should be idle. --jobs N runs N benchmarks at the same time, each on its own core, almost N times faster.
 The cores share the L3 cache and the memory bandwidth though: with 4 jobs on the 4 fastest cores of a Ryzen AI 9 HX PRO
@@ -62,17 +63,19 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from plot_benchmarks import cpu_model
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLOT_SCRIPT = os.path.join(ROOT, "benchmark", "plot_benchmarks.py")
 IS_WINDOWS = os.name == "nt"
 
 # (C++ standard, benchmarks built in it): the default of the project is C++20
-BUILDS = ((17, ("vectors", "sets")), (20, ("smallsets",)))
+BUILDS = ((17, ("vectors", "sets", "hashmaps")), (20, ("smallsets",)))
 KINDS = tuple(kind for _, kinds in BUILDS for kind in kinds)
 
 # Sources that CMake downloads (FetchContent), which the next build trees take from the first one: (name of the
 # FetchContent variable, directory in the tree). Google Benchmark is not downloaded when installed.
-FETCHED = (("GOOGLEBENCHMARK", "googlebenchmark-src"),)
+FETCHED = (("GOOGLEBENCHMARK", "googlebenchmark-src"), ("ABSEIL", "abseil-src"))
 
 # What --resume needs, kept in the outputs directory until the run is finished: the executables of the benchmarks (a
 # directory per compiler tag) and the options of the run. Neither matches the <benchmark>-<compiler tag>-<n>.json
@@ -145,9 +148,9 @@ def default_windows_compiler():
 def compiler_tag(cxx):
     """'g++' -> 'gcc13', 'clang++-23' -> 'clang23', Apple Clang 17 -> 'appleclang17' (its versions are not those of
     LLVM Clang), clang-cl 23 -> 'clangcl23', MSVC 19.51 -> 'msvc1951', and for Windows targets clang++ 23 ->
-    'clangwin23' (the MSVC STL) and g++ 13 -> 'gccwin13' (MinGW), so as not to replace the results of Linux: read from
-    the predefined macros, as 'g++ -dumpversion' is not reliable (Clang answers 4.2.1). 'cxx' None is the MSVC of
-    Visual Studio."""
+    'clangwin23' (the MSVC STL) and g++ 13 -> 'gccwin13' (MinGW), and on aarch64 Linux g++ 15 -> 'gccarm15', so as not
+    to replace the results of x86-64 Linux: read from the predefined macros, as 'g++ -dumpversion' is not reliable
+    (Clang answers 4.2.1). 'cxx' None is the MSVC of Visual Studio."""
     basename = os.path.basename(cxx).lower() if cxx else None
     if cxx is None or basename in ("cl", "cl.exe"):
         cl = cxx or find_visual_studio_cl()
@@ -182,12 +185,13 @@ def compiler_tag(cxx):
         parts = line.split(" ", 2)
         macros[parts[1]] = parts[2] if len(parts) > 2 else ""
     windows = "_WIN32" in macros
+    arm = "__aarch64__" in macros and "__linux__" in macros
     if "__clang_major__" in macros:
         if "__apple_build_version__" in macros:
             return "appleclang" + macros["__clang_major__"]
-        return ("clangwin" if windows else "clang") + macros["__clang_major__"]
+        return ("clangwin" if windows else "clangarm" if arm else "clang") + macros["__clang_major__"]
     if "__GNUC__" in macros:
-        return ("gccwin" if windows else "gcc") + macros["__GNUC__"]
+        return ("gccwin" if windows else "gccarm" if arm else "gcc") + macros["__GNUC__"]
     sys.exit(f"'{cxx}' is neither GCC nor Clang")
 
 
@@ -277,7 +281,8 @@ def build(cxx, tag, tree, std, kinds, fetched):
     ninja = cxx is not None and shutil.which("ninja")
     # CMP0135=NEW: silences the warning of the download of Google Benchmark, a fresh tree has no timestamps to keep
     configure = ["cmake", "-S", ROOT, "-B", tree, "--log-level=NOTICE", "-DCMAKE_POLICY_DEFAULT_CMP0135=NEW",
-                 f"-DCMAKE_CXX_STANDARD={std}", "-DAMC_ENABLE_TESTS=OFF", "-DAMC_ENABLE_BENCHMARKS=ON"]
+                 f"-DCMAKE_CXX_STANDARD={std}", "-DAMC_ENABLE_TESTS=OFF", "-DAMC_ENABLE_BENCHMARKS=ON",
+                 f"-DAMC_BENCHMARK_ABSEIL={'ON' if 'hashmaps' in kinds else 'OFF'}"]
     if not IS_WINDOWS or ninja:
         configure += ["-DCMAKE_BUILD_TYPE=Release"]
     if flags:
@@ -350,6 +355,9 @@ def run_benchmarks(out, tag, args, cores):
     output only gets this name once its benchmark is finished."""
     selection = [f"--benchmark_filter={args.filter}"] if args.filter else []
     min_time = [f"--benchmark_min_time={args.min_time:g}s"] if args.min_time else []
+    # The CPU of this machine, in the context of each output: the import may run on another machine (--no-import)
+    cpu = cpu_model()
+    context = [f"--benchmark_context=cpu={cpu.replace(',', ' ')}"] if cpu else []
     tasks = []
     done = 0
     for kind in (kind for kind in KINDS if kind in selected_kinds(args)):
@@ -383,7 +391,8 @@ def run_benchmarks(out, tag, args, cores):
                                            f"--benchmark_repetitions={args.repetitions}",
                                            "--benchmark_report_aggregates_only=true",
                                            f"--benchmark_out={partial}",
-                                           "--benchmark_out_format=json"] + min_time, capture_output=True, text=True)
+                                           "--benchmark_out_format=json"] + min_time + context, capture_output=True,
+                                    text=True)
         finally:
             free_cores.put(core)
         if result.returncode != 0:
@@ -450,8 +459,7 @@ def main():
                         help="only run the benchmarks matching REGEX, for a quick check: implies --no-import, as "
                         "partial results would replace the stored ones")
     parser.add_argument("--main", metavar="TAG",
-                        help="compiler tag of the vector and set charts, as plot_benchmarks.py --main "
-                        "(default: gcc13)")
+                        help="compiler tag of the charts, as plot_benchmarks.py --main (default: gcc13)")
     parser.add_argument("--resume", metavar="DIR",
                         help="continue a run which stopped after its builds, from its outputs directory DIR (printed "
                         "when it stopped): only runs the benchmarks missing from DIR, with the executables and the "

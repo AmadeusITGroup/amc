@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <initializer_list>
-#include <iterator>
+#include <map>
 #include <memory>
 #include <new>
 #include <ranges>
@@ -19,7 +19,10 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+
+#ifdef AMC_CXX23
 #include <vector>
+#endif
 
 import amc;
 
@@ -31,12 +34,19 @@ using amc::allocator;
 using amc::BasicAllocatorWrapper;
 using amc::BasicSingletonAllocatorAdaptor;
 using amc::FixedCapacityVector;
+using amc::FlatHashMap;
+using amc::FlatHashSet;
 using amc::FlatSet;
+using amc::HashMap;
+using amc::HashSet;
+using amc::HashTable;
 using amc::inplace_vector;
 using amc::is_trivially_relocatable;
 using amc::is_trivially_relocatable_v;
 using amc::relocate_at;
 using amc::SimpleAllocator;
+using amc::SmallHashMap;
+using amc::SmallHashSet;
 using amc::SmallSet;
 using amc::SmallVector;
 using amc::swap;
@@ -334,6 +344,72 @@ TYPED_TEST(ModuleSetTest, StandardInterface) {
   EXPECT_EQ(other.size(), 4U);
   copy.clear();
   EXPECT_TRUE(copy.empty());
+}
+
+template <class T>
+class ModuleHashMapTest : public ::testing::Test {};
+
+using HashMapTypes = ::testing::Types<amc::HashMap<int, std::string>, amc::HashMap<std::string, int>,
+                                      amc::FlatHashMap<int, int>, amc::SmallHashMap<std::string, std::string, 4>>;
+TYPED_TEST_SUITE(ModuleHashMapTest, HashMapTypes, );
+
+TYPED_TEST(ModuleHashMapTest, StandardInterface) {
+  using MapType = TypeParam;
+  using K = typename MapType::key_type;
+  using V = typename MapType::mapped_type;
+  using RefMap = std::map<K, V>;
+
+  // A SmallHashMap of 4 elements gets an index
+  MapType m;
+  for (int i : {5, 1, 4, 1, 3, 9, 2, 6}) {
+    m[Make<K>(i)] = Make<V>(i);
+  }
+  m.emplace(Make<K>(8), Make<V>(8));
+  m.try_emplace(Make<K>(7), Make<V>(7));
+  m.insert_or_assign(Make<K>(7), Make<V>(70));
+  ASSERT_EQ(m.size(), 9U);
+  EXPECT_TRUE(m.contains(Make<K>(4)));
+  EXPECT_EQ(m.at(Make<K>(7)), Make<V>(70));
+  EXPECT_EQ(m.erase(Make<K>(1)), 1U);
+  m.erase(m.find(Make<K>(2)));
+
+  auto node = m.extract(Make<K>(3));
+  ASSERT_FALSE(node.empty());
+  MapType other;
+  EXPECT_TRUE(other.insert(std::move(node)).inserted);
+  other[Make<K>(5)] = Make<V>(50);
+  m.merge(other);
+  EXPECT_EQ(other.size(), 1U);
+  EXPECT_EQ(RefMap(m.begin(), m.end()), (RefMap{{Make<K>(3), Make<V>(3)},
+                                                {Make<K>(4), Make<V>(4)},
+                                                {Make<K>(5), Make<V>(5)},
+                                                {Make<K>(6), Make<V>(6)},
+                                                {Make<K>(7), Make<V>(70)},
+                                                {Make<K>(8), Make<V>(8)},
+                                                {Make<K>(9), Make<V>(9)}}));
+
+  MapType copy(m);
+  EXPECT_EQ(copy, m);
+  EXPECT_EQ(erase_if(copy, [](const auto& kv) { return kv.first == Make<K>(4); }), 1U);  // hidden friend
+  EXPECT_NE(copy, m);
+  swap(copy, other);  // amc::swap, found by argument dependent lookup
+  EXPECT_EQ(copy.size(), 1U);
+  copy.clear();
+  EXPECT_TRUE(copy.empty());
+}
+
+TEST(ModuleHashSet, NodeHandlesWithTheOtherSets) {
+  amc::HashSet<int> hashSet{1, 2, 3};
+  amc::SmallHashSet<int, 2> smallHashSet;
+  amc::FlatSet<int> flatSet;
+  smallHashSet.insert(hashSet.extract(2));
+  flatSet.insert(hashSet.extract(1));
+  EXPECT_EQ(hashSet, amc::HashSet<int>{3});
+  EXPECT_TRUE(smallHashSet.contains(2));
+  EXPECT_EQ(flatSet, amc::FlatSet<int>{1});
+  static_assert(amc::is_trivially_relocatable_v<amc::HashMap<int, std::string>>);
+  static_assert(std::is_same_v<amc::HashSet<int>, amc::HashTable<int, void, std::hash<int>, std::equal_to<int>,
+                                                                 amc::allocator<int>, std::uint32_t, 0>>);
 }
 
 TEST(ModuleSet, NodeHandlesBetweenSets) {

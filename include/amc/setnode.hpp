@@ -17,6 +17,14 @@ class FlatSet;
 template <class T, std::uintmax_t N, class Compare, class Alloc, class SetType>
 class SmallSet;
 
+/// Declared in the inline namespace of the hash tables (see AMC_HASHTABLE_ABI_NAMESPACE in config.hpp): outside it,
+/// this declaration would declare another class template. The node handles below do not depend on the layout of the
+/// tables, and stay outside.
+inline namespace AMC_HASHTABLE_ABI_NAMESPACE {
+template <class Key, class T, class Hash, class KeyEqual, class Alloc, class SizeType, std::uintmax_t N, bool Flat>
+class HashTable;
+}  // namespace AMC_HASHTABLE_ABI_NAMESPACE
+
 namespace set_details {
 
 /// Result of the insertion of a node handle in a set, like the 'insert_return_type' of the standard sets.
@@ -27,10 +35,10 @@ struct InsertReturnType {
   NodeType node;
 };
 
-/// Node handle of FlatSet and SmallSet ('node_type'), owning at most one element extracted from a set. Like the node
-/// handles of the standard sets, it only depends on the value and allocator types: nodes can be moved between FlatSets
-/// and SmallSets of different comparators and underlying containers. It holds an allocator only when it holds an
-/// element, so the allocator type does not need to be default constructible nor assignable
+/// Node handle of FlatSet, SmallSet, HashSet and SmallHashSet ('node_type'), owning at most one element extracted from
+/// a set. Like the node handles of the standard sets, it only depends on the value and allocator types: nodes can be
+/// moved between sets of different comparators, hash functions and underlying containers. It holds an allocator only
+/// when it holds an element, so the allocator type does not need to be default constructible nor assignable
 /// (std::pmr::polymorphic_allocator, for instance). Its element is built and destroyed with this allocator
 /// (uses-allocator construction for std::pmr).
 template <class T, class Alloc>
@@ -69,7 +77,10 @@ class NodeHandle {
         if (_alloc) {
           AllocTraits::destroy(*_alloc, std::addressof(_s.v));
           if constexpr (AllocTraits::propagate_on_container_move_assignment::value) {
-            *_alloc = *o._alloc;
+            // copy constructed rather than assigned (only the move assignment must not throw): if the copy throws, this
+            // node is left empty, not with an allocator and no element
+            _alloc.reset();
+            _alloc.emplace(*o._alloc);
           }
         } else {
           _alloc.emplace(*o._alloc);
@@ -129,8 +140,20 @@ class NodeHandle {
   template <class, std::uintmax_t, class, class, class>
   friend class amc::SmallSet;
 
+  template <class, class, class, class, class, class, std::uintmax_t, bool>
+  friend class amc::HashTable;
+
   /// Node holding 'v', extracted from a container of allocator 'alloc'.
   NodeHandle(value_type&& v, const Alloc& alloc) { emplace(alloc, std::move(v)); }
+
+  struct InPlace {};
+
+  /// Node filled by 'fill' (an extraction of a hash set): built in the object returned by 'extract', it is never
+  /// moved, which would copy an element whose move may throw after the element left its table.
+  template <class Fill>
+  NodeHandle(InPlace, Fill&& fill) {
+    std::forward<Fill>(fill)(*this);
+  }
 
   /// Builds the element of this empty node from 'args' with (a copy of) 'alloc'. If this throws, the node stays empty.
   template <class... Args>

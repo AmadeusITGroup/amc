@@ -2,8 +2,10 @@
 
 #include "config.hpp"
 
-#ifdef AMC_CXX20
+#ifdef AMC_CXX17
 #include <algorithm>
+#endif
+#ifdef AMC_CXX20
 #include <compare>
 #include <iterator>
 #include <type_traits>
@@ -11,6 +13,18 @@
 #endif
 
 namespace amc {
+
+#if defined(AMC_CXX17) && (!defined(__GLIBCXX__) || _GLIBCXX_RELEASE >= 9)
+using std::for_each_n;
+#else
+template <class InputIt, class Size, class Func>
+InputIt for_each_n(InputIt first, Size n, Func f) {
+  for (; n > 0; ++first, static_cast<void>(--n)) {
+    f(*first);
+  }
+  return first;
+}
+#endif
 
 #ifdef AMC_CXX20
 #if !defined(_LIBCPP_VERSION) || _LIBCPP_VERSION >= 170000

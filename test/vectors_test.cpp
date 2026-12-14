@@ -727,7 +727,10 @@ TEST(VectorTest, CustomOperations) {
   EXPECT_LE(v, v1);
   EXPECT_GE(v1, v);
 
-  EXPECT_THROW(v.assign(kStaticSize + 1, 0), std::out_of_range);
+  // not the constant kStaticSize + 1, with which MSVC warns in Release about the overrun of 'v' (C4789) by the elements
+  // that assign does not write: it does not know that the capacity is kStaticSize, which makes assign throw before
+  const auto tooManyElements = static_cast<IntVectorType::size_type>(v.capacity() + 1U);
+  EXPECT_THROW(v.assign(tooManyElements, 0), std::out_of_range);
 
   FixedCapacityVector<int, 10, vec::UncheckedGrowingPolicy> v2(6U);
 #ifndef NDEBUG
@@ -737,7 +740,7 @@ TEST(VectorTest, CustomOperations) {
   IntVectorType throwingV(kStaticSize);
   EXPECT_EQ(std::accumulate(throwingV.begin(), throwingV.end(), 0U), 0U);
 
-  EXPECT_THROW(throwingV.assign(kStaticSize + 1, 0), std::out_of_range);
+  EXPECT_THROW(throwingV.assign(tooManyElements, 0), std::out_of_range);
 
   EXPECT_EQ(v.insert(v.begin() + 2, {18, 18, 18}), v.begin() + 2);
   {
