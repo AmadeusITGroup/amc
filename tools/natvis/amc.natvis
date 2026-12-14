@@ -3,10 +3,18 @@
 
   <!--
     Visual Studio debug visualizers for the amc containers: the vectors (vector, SmallVector, FixedCapacityVector,
-    inplace_vector) and the sets (FlatSet, SmallSet, the iterator of a SmallSet and their node handles).
+    inplace_vector), the sets (FlatSet, SmallSet, their iterators and node handles), and the hash tables (HashMap,
+    HashSet, FlatHashMap, FlatHashSet, SmallHashMap, SmallHashSet) and their iterators.
 
     Usage: add this file to a Visual Studio project or pass /NATVIS:amc.natvis
     to the linker, or copy it to %USERPROFILE%\Documents\Visual Studio 2022\Visualizers\.
+
+    The elements of the hash tables are read through the 'mut' member of their slot (hash_details::ElementStorage), the
+    only one that all the element types have: the slots of a map whose std::pair<Key, T> is not standard layout (a
+    mapped type with public and private members, members in a base class and in the derived one, virtual functions, a
+    nested amc table...) have no 'val'. The hash tables are declared in an inline namespace, amc::hv1, or
+    amc::hv1_checked with the invalidation checks of AddressSanitizer (AMC_HASHTABLE_ABI_NAMESPACE in config.hpp): their
+    names here change with it.
   -->
 
   <!--
@@ -100,14 +108,131 @@
   </Type>
 
   <!--
-    set_details::NodeHandle<T, Alloc>, the node handle of FlatSet and SmallSet. Its element is alive if and only if the
-    std::optional of its allocator holds a value (_Has_value in the Microsoft STL).
+    Node handles: set_details::NodeHandle<T, Alloc> (FlatSet, SmallSet and the hash sets) and
+    hash_details::MapNodeHandle<Key, T, Alloc> (the hash maps). Their element is alive if and only if the std::optional
+    of their allocator holds a value (_Has_value in the Microsoft STL).
   -->
   <Type Name="amc::set_details::NodeHandle&lt;*,*&gt;">
     <DisplayString Optional="true" Condition="!_alloc._Has_value">empty</DisplayString>
     <DisplayString>{_s.v}</DisplayString>
     <Expand>
       <ExpandedItem Optional="true" Condition="_alloc._Has_value">_s.v</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <Type Name="amc::hv1::hash_details::MapNodeHandle&lt;*,*,*&gt;">
+    <AlternativeType Name="amc::hv1_checked::hash_details::MapNodeHandle&lt;*,*,*&gt;" />
+    <DisplayString Optional="true" Condition="!_alloc._Has_value">empty</DisplayString>
+    <DisplayString>{{ key={_s.kv.first}, mapped={_s.kv.second} }}</DisplayString>
+    <Expand>
+      <Item Name="key" Optional="true" Condition="_alloc._Has_value">_s.kv.first</Item>
+      <Item Name="mapped" Optional="true" Condition="_alloc._Has_value">_s.kv.second</Item>
+    </Expand>
+  </Type>
+
+  <!-- hash_details::Slot<Key, T, Link, kHashed>: its element. -->
+  <Type Name="amc::hv1::hash_details::Slot&lt;*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv1_checked::hash_details::Slot&lt;*,*,*,*&gt;" />
+    <DisplayString>{e.mut}</DisplayString>
+    <Expand>
+      <ExpandedItem>e.mut</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <!--
+    InlineStorage<SlotT, N> of a SmallHashMap or SmallHashSet without index (_pGroups == nullptr): $T1=SlotT, $T2=N.
+    alive[] holds 1 (kAliveByte) for occupied positions, 0 for holes, and 2 (kEndByte) after
+    the last used position.
+  -->
+  <Type Name="amc::hv1::hash_details::InlineStorage&lt;*,*&gt;">
+    <AlternativeType Name="amc::hv1_checked::hash_details::InlineStorage&lt;*,*&gt;" />
+    <Expand>
+      <CustomListItems MaxItemsPerView="5000">
+        <Variable Name="pSlots" InitialValue="($T1*)slots" />
+        <Variable Name="i" InitialValue="(size_t)0" />
+        <Loop>
+          <Break Condition="i &gt;= (size_t)$T2 || alive[i] == 2" />
+          <If Condition="alive[i] == 1">
+            <Item>pSlots[i].e.mut</Item>
+          </If>
+          <Exec>i++</Exec>
+        </Loop>
+      </CustomListItems>
+    </Expand>
+  </Type>
+
+  <!--
+    HashTable<Key, T, Hash, KeyEqual, Alloc, SizeType, N, Flat>, T being void for the sets:
+      $T1=Key, $T2=T, $T3=Hash, $T4=KeyEqual, $T5=Alloc, $T6=SizeType, $T7=N, $T8=Flat
+    The nodes reading the members of a single storage are optional: natvis ignores an optional node which does not
+    parse, rather than the whole entry (the flat storage has no _end, _h.cap nor _h.first, and only SmallHashMap and
+    SmallHashSet have _in).
+  -->
+  <Type Name="amc::hv1::HashTable&lt;*,*,*,*,*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv1_checked::HashTable&lt;*,*,*,*,*,*,*,*&gt;" />
+    <DisplayString Condition="$T8">{{ size={_size,d}, flat }}</DisplayString>
+    <DisplayString Condition="$T7 != 0 &amp;&amp; _pGroups == 0">{{ size={_size,d}, inline }}</DisplayString>
+    <DisplayString>{{ size={_size,d}, dense }}</DisplayString>
+    <Expand>
+      <Item Name="[bucket_count]" Condition="_pGroups != 0 &amp;&amp; ($T7 != 0 || _h.pSlots != 0)">((size_t)_h.mask + 1) * 12</Item>
+      <Item Name="[bucket_count]" Condition="_pGroups == 0 || ($T7 == 0 &amp;&amp; _h.pSlots == 0)">0</Item>
+      <Item Name="[max_load_factor]">(float)_maxLoad / 65536.0f</Item>
+
+      <!-- Flat storage: _pGroups has (_h.mask + 1) groups of 16 bytes (lanes 0..11 non-zero = occupied). -->
+      <CustomListItems Condition="$T8 &amp;&amp; _size &gt; 0 &amp;&amp; _h.pSlots != 0" MaxItemsPerView="5000">
+        <Variable Name="nbGroups" InitialValue="(size_t)_h.mask + 1" />
+        <Variable Name="g" InitialValue="(size_t)0" />
+        <Variable Name="lane" InitialValue="0" />
+        <Variable Name="seen" InitialValue="(size_t)0" />
+        <Size>_size</Size>
+        <Loop>
+          <Break Condition="g &gt;= nbGroups || seen &gt;= _size" />
+          <Exec>lane = 0</Exec>
+          <Loop>
+            <Break Condition="lane &gt;= 12 || seen &gt;= _size" />
+            <If Condition="_pGroups[g].bytes[lane] != 0">
+              <Item>_h.pSlots[g * 12 + lane].e.mut</Item>
+              <Exec>seen++</Exec>
+            </If>
+            <Exec>lane++</Exec>
+          </Loop>
+          <Exec>g++</Exec>
+        </Loop>
+      </CustomListItems>
+
+      <!-- Dense heap storage: positions [_h.first, _end), occupancy bytes aligned up to 8 bytes after _h.pSlots + _h.cap. -->
+      <CustomListItems Optional="true" Condition="!$T8 &amp;&amp; _size &gt; 0 &amp;&amp; ($T7 == 0 || _pGroups != 0)" MaxItemsPerView="5000">
+        <Variable Name="pAlive" InitialValue="(const unsigned char*)((((size_t)(_h.pSlots + _h.cap)) + 7) &amp; ~(size_t)7)" />
+        <Variable Name="i" InitialValue="(size_t)_h.first" />
+        <Variable Name="endPos" InitialValue="(size_t)_end" />
+        <Variable Name="seen" InitialValue="(size_t)0" />
+        <Size>_size</Size>
+        <Loop>
+          <Break Condition="i &gt;= endPos || seen &gt;= _size || pAlive[i] == 2" />
+          <If Condition="pAlive[i] == 1">
+            <Item>_h.pSlots[i].e.mut</Item>
+            <Exec>seen++</Exec>
+          </If>
+          <Exec>i++</Exec>
+        </Loop>
+      </CustomListItems>
+
+      <!-- SmallHashMap and SmallHashSet without index: the inline elements (see InlineStorage). -->
+      <ExpandedItem Optional="true" Condition="!$T8 &amp;&amp; $T7 != 0 &amp;&amp; _size &gt; 0 &amp;&amp; _pGroups == 0">_in</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <!--
+    HashIterator<SlotT, Value, kFlat, IsConst>: $T1=SlotT, $T2=Value, $T3=kFlat, $T4=IsConst.
+    end() has a null slot, and so has an iterator incremented past the last element: at the end byte of the dense
+    storage, or at the sentinel group of the flat storage, whose byte (1) is never a fingerprint there.
+  -->
+  <Type Name="amc::hv1::hash_details::HashIterator&lt;*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv1_checked::hash_details::HashIterator&lt;*,*,*,*&gt;" />
+    <DisplayString Condition="_pSlot == 0">end</DisplayString>
+    <DisplayString>{_pSlot-&gt;e.mut}</DisplayString>
+    <Expand>
+      <ExpandedItem Condition="_pSlot != 0">_pSlot-&gt;e.mut</ExpandedItem>
     </Expand>
   </Type>
 

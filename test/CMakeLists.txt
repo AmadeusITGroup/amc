@@ -85,7 +85,9 @@ function(add_unit_test name)
 
    add_executable(${name} ${MY_UNPARSED_ARGUMENTS})
    if (NOT MY_NO_GTEST)
-     target_link_libraries(${name} PRIVATE GTest::gtest GTest::gmock GTest::gmock_main)
+     # gmock_main brings gmock and gtest after it: listing them too repeats them on the link line, which the Apple linker
+     # warns about ("ignoring duplicate libraries")
+     target_link_libraries(${name} PRIVATE GTest::gmock_main)
      target_compile_options(${name} PRIVATE ${AMC_GTEST_COMPILE_OPTIONS})
    endif()
    if (MY_CXX_STANDARD)
@@ -138,6 +140,49 @@ add_unit_test(
   sets_test.cpp
 )
 
+add_unit_test(
+  hashtables_test
+  hashtables_test.cpp
+  hashtables_details_test.cpp
+  hashtables_order_test.cpp
+  hashtables_storage_test.cpp
+  hashtables_erasure_test.cpp
+  hashtables_api_test.cpp
+  hashtables_ranges_test.cpp
+  hashtables_asan_test.cpp
+  hashtables_exceptions_test.cpp
+  hashtables_aliasing_test.cpp
+  hashtables_allocators_test.cpp
+)
+
+# Differential test of the hash tables against models (hashtables_fuzz.cpp): pseudo-random sequences of operations,
+# with injected exceptions. The CTest test runs a few hundred inputs, then fails each operation of shorter ones at each
+# of its calls in turn (AMC_FUZZ_RUNS, AMC_FUZZ_SWEEPS and AMC_FUZZ_SEED change them), the libFuzzer executable searches
+# for failing ones: hashtables_fuzz -max_total_time=600 <corpus directory>.
+add_unit_test(
+  hashtables_fuzz_test
+  hashtables_fuzz.cpp
+  NO_GTEST
+)
+target_compile_features(hashtables_fuzz_test PRIVATE cxx_std_17)
+
+if (AMC_ENABLE_FUZZING)
+  if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
+    message(FATAL_ERROR "AMC_ENABLE_FUZZING requires Clang (libFuzzer)")
+  endif()
+  add_executable(hashtables_fuzz hashtables_fuzz.cpp)
+  target_compile_features(hashtables_fuzz PRIVATE cxx_std_17)
+  target_include_directories(hashtables_fuzz PRIVATE ../include)
+  target_link_libraries(hashtables_fuzz PRIVATE amc::amc)
+  AmcSetProjectProperties(hashtables_fuzz)
+  target_compile_definitions(hashtables_fuzz PRIVATE AMC_FUZZ_LIBFUZZER)
+  # with the sanitizers, as a failure is often a memory error rather than a difference with the model, and -O1 with the
+  # assertions of the headers whatever the build type (-O0 makes fuzzing much slower)
+  set(AMC_FUZZ_SANITIZERS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+  target_compile_options(hashtables_fuzz PRIVATE -g -O1 -UNDEBUG ${AMC_FUZZ_SANITIZERS})
+  target_link_options(hashtables_fuzz PRIVATE ${AMC_FUZZ_SANITIZERS})
+endif()
+
 if (AMC_ENABLE_MODULE)
   add_unit_test(
     module_test
@@ -171,6 +216,23 @@ add_unit_test(
   windows_macros_test.cpp
   NO_GTEST
 )
+
+# Hash tables made by a shared library, used and destroyed by the program: a DLL on Windows, a library with hidden
+# symbols elsewhere, which has its own copies of the inline variables of the headers like a DLL. Both use the same C
+# runtime (and heap) on Windows: GoogleTest is built with the shared one too (gtest_force_shared_crt).
+add_library(hashtables_modules_lib SHARED hashtables_modules_lib.cpp)
+set_target_properties(hashtables_modules_lib PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+target_compile_definitions(hashtables_modules_lib PRIVATE AMC_TEST_LIB_BUILD)
+target_link_libraries(hashtables_modules_lib PRIVATE amc::amc)
+target_compile_features(hashtables_modules_lib PRIVATE cxx_std_17)
+AmcSetProjectProperties(hashtables_modules_lib)
+add_unit_test(
+  hashtables_modules_test
+  hashtables_modules_test.cpp
+  NO_GTEST
+)
+target_compile_features(hashtables_modules_test PRIVATE cxx_std_17)
+target_link_libraries(hashtables_modules_test PRIVATE hashtables_modules_lib)
 
 # The headers compiled with exceptions disabled (GoogleTest requires them). Not with MSVC, whose standard library needs
 # _HAS_EXCEPTIONS=0 too. Not for code coverage: this test ends with an abort, which skips writing its profile, and

@@ -13,10 +13,11 @@ see the section 'Re-running the benchmarks' of that page.
 imports the Google Benchmark JSON outputs of <dir> run by hand: one benchmark per process (--benchmark_filter), with
 --benchmark_repetitions and --benchmark_report_aggregates_only=true, named <benchmark>-<compiler tag>-<n>.json, such as
 vectors-gcc13-1.json, sets-clang23-12.json or smallsets-gcc13-3.json. The compiler tag 'gcc13' is displayed as 'GCC 13',
-'clang23' as 'Clang 23', 'clangwin23' (Clang for Windows) as 'Clang 23 (Windows)'. It stores the medians of the results
-in docs/benchmarks/ (without the host name, with the CPU model), draws the charts in docs/ and updates the tables of
-docs/benchmarks.md, whose titles name the machine of their results when it is not the one of the charts. Without
---import, it only redraws from docs/benchmarks/.
+'clang23' as 'Clang 23', 'gccarm15' (aarch64 Linux) as 'GCC 15',
+'clangwin23' (Clang for Windows) as 'Clang 23 (Windows)', 'appleclang21' as 'Apple Clang 21'.
+It stores the medians of the results in docs/benchmarks/ (without the host name, with the CPU model), draws the charts
+in docs/ and updates the tables of docs/benchmarks.md, whose titles name the machine of their results when it is not the
+one of the charts. Without --import, it only redraws from docs/benchmarks/.
 """
 
 import argparse
@@ -25,6 +26,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 from xml.sax.saxutils import escape
 
@@ -44,7 +46,23 @@ AMC_VECTOR = "amcv"  # amc::vector beside amc::SmallVector
 # SmallSets: diamonds (and dashed lines) of the color of the container of their large state (std::set or amc::FlatSet)
 SMALL_SET, SMALL_FLAT_SET = "small", "smallflat"
 FLAT_SET_SMALL_VECTOR = "flatsv"  # amc::FlatSet over a SmallVector, only in the tables
-DIAMONDS = (SMALL_SET, SMALL_FLAT_SET)
+SMALL_HASH_MAP = "smallhash"  # amc::SmallHashMap: a diamond of the color of amc::HashMap, its large state
+# amc::SmallHashSet in the SmallSet charts: a diamond of the color of amc::HashSet there (its large state), dash-dot
+# lines
+SMALL_HASH_SET = "smallhashset"
+DIAMONDS = (SMALL_SET, SMALL_FLAT_SET, SMALL_HASH_MAP, SMALL_HASH_SET)
+# The maps of other libraries: squares. absl::flat_hash_map takes the color of std::set and std::vector, absent from
+# the hash map charts.
+ABSL = "absl"
+SQUARES = (ABSL,)
+# amc::FlatHashMap: a hollow triangle of the color of amc::HashMap, whose dot stays visible inside it
+AMC_FLAT_HASH_MAP = "amcflat"
+# amc::HashSet and amc::FlatHashSet in the set charts, where the color of amc::HashMap is the one of amc::FlatSet: the
+# color of std::unordered_set, a filled dot for amc::HashSet, a hollow triangle for amc::FlatHashSet (dashed and dotted
+# lines in the charts by number of elements)
+AMC_HASH_SET, AMC_FLAT_HASH_SET = "amchash", "amcflathash"
+HASH_SETS = (AMC_HASH_SET, AMC_FLAT_HASH_SET, SMALL_HASH_SET)
+TRIANGLES = (AMC_FLAT_HASH_MAP, AMC_FLAT_HASH_SET)
 
 FONT = "system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
@@ -86,6 +104,30 @@ SMALL_SET_STYLE = """.diamond { stroke: var(--bg); stroke-width: 1.5; }
 .line.smallflat { stroke: var(--s-amc); stroke-dasharray: 6 4; fill: none; }
 """
 
+# Likewise for the hash map series
+SMALL_HASH_MAP_STYLE = """.diamond { stroke: var(--bg); stroke-width: 1.5; }
+.diamond.smallhash { fill: var(--s-amc); }
+"""
+SMALL_HASH_SET_STYLE = """.diamond { stroke: var(--bg); stroke-width: 1.5; }
+.diamond.smallhashset { fill: var(--s-uno); }
+.line.smallhashset { stroke: var(--s-uno); stroke-dasharray: 9 3 2 3; fill: none; }
+"""
+SQUARE_STYLE = """.square { fill: var(--bg); stroke-width: 2.5; }
+.square.absl { stroke: var(--s-ref); }
+"""
+TRIANGLE_STYLE = """.triangle { fill: var(--bg); stroke-width: 2.25; stroke-linejoin: round; }
+.triangle.amcflat { stroke: var(--s-amc); }
+"""
+HASH_SET_STYLE = """.dot.amchash { fill: var(--s-uno); }
+.triangle { fill: var(--bg); stroke-width: 2.25; stroke-linejoin: round; }
+.triangle.amcflathash { stroke: var(--s-uno); }
+.line.amchash { stroke: var(--s-uno); stroke-dasharray: 6 4; fill: none; }
+.line.amcflathash { stroke: var(--s-uno); stroke-dasharray: 2 3; fill: none; }
+"""
+SERIES_STYLES = {SMALL_SET: SMALL_SET_STYLE, SMALL_FLAT_SET: SMALL_SET_STYLE, SMALL_HASH_MAP: SMALL_HASH_MAP_STYLE,
+                 ABSL: SQUARE_STYLE, AMC_FLAT_HASH_MAP: TRIANGLE_STYLE, AMC_HASH_SET: HASH_SET_STYLE,
+                 AMC_FLAT_HASH_SET: HASH_SET_STYLE, SMALL_HASH_SET: SMALL_HASH_SET_STYLE}
+
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Results
@@ -100,6 +142,8 @@ def compiler_name(tag):
     family, version = m.groups()
     if family == "msvc" and len(version) == 4:
         return f"MSVC {version[:2]}.{version[2:]}"
+    if family in ("gccarm", "clangarm"):  # aarch64 Linux, named by the machine of the table
+        family = family[:-len("arm")]
     windows = family in ("gccwin", "clangwin")
     if windows:
         family = family[:-len("win")]
@@ -117,7 +161,8 @@ def short_cpu_name(name):
 
 
 def cpu_model():
-    """Name of the CPU of this machine, None when unknown: from /proc/cpuinfo, or the registry on Windows."""
+    """Name of the CPU of this machine, None when unknown: from /proc/cpuinfo, the registry on Windows, or sysctl on
+    macOS."""
     name = None
     if os.name == "nt":
         try:
@@ -126,12 +171,25 @@ def cpu_model():
                 name = winreg.QueryValueEx(key, "ProcessorNameString")[0]
         except OSError:
             pass
+    elif sys.platform == "darwin":
+        try:
+            name = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True,
+                                  check=True).stdout.strip() or None
+        except (OSError, subprocess.CalledProcessError):
+            pass
     else:
         try:
             with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as f:
                 name = next((line.split(":", 1)[1] for line in f if line.startswith("model name")), None)
         except OSError:
             pass
+        if not name:  # aarch64 has no 'model name' there, lscpu decodes the identifiers
+            try:
+                out = subprocess.run(["lscpu"], capture_output=True, text=True, check=True,
+                                     env={**os.environ, "LC_ALL": "C"}).stdout
+                name = next((line.split(":", 1)[1] for line in out.splitlines() if line.startswith("Model name:")), None)
+            except (OSError, subprocess.CalledProcessError):
+                pass
     return short_cpu_name(name) if name else None
 
 
@@ -156,7 +214,8 @@ def import_results(raw_dir):
             if context is None:
                 keys = ("date", "num_cpus", "mhz_per_cpu", "caches", "library_version")
                 context = {k: raw["context"][k] for k in keys}
-                context["cpu"] = cpu_model()
+                # Recorded by run_benchmarks.py; older outputs only have the CPU of this machine
+                context["cpu"] = raw["context"].get("cpu") or cpu_model()
             for b in raw["benchmarks"]:
                 if b.get("run_type") == "aggregate" and b.get("aggregate_name") != "median":
                     continue
@@ -241,7 +300,7 @@ class Svg:
     def __init__(self, width):
         self.width = width
         self.items = []
-        self.small_sets = False  # whether SMALL_SET_STYLE is needed
+        self.styles = []  # the styles of SERIES_STYLES which the series of the chart need, in order of first use
 
     def add(self, item):
         self.items.append(item)
@@ -253,14 +312,25 @@ class Svg:
         self.add(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" class="{cls}"/>')
 
     def dot(self, x, y, series):
-        """Filled dot for amc, ring for the std containers, diamond for SmallSet: they stay visible on top of each
-        other."""
+        """Filled dot for amc, ring for the std containers, diamond for SmallSet and SmallHashMap, triangle for
+        FlatHashMap, square for the containers of other libraries: they stay visible on top of each other."""
+        style = SERIES_STYLES.get(series)
+        if style and style not in self.styles:
+            self.styles.append(style)
         if series in DIAMONDS:
-            self.small_sets = True
             r = 6.5
             points = f"{x:.1f},{y - r:.1f} {x + r:.1f},{y:.1f} {x:.1f},{y + r:.1f} {x - r:.1f},{y:.1f}"
             self.add(f'<polygon points="{points}" class="diamond {series}"/>')
-        elif series in (AMC, AMC_VECTOR):
+        elif series in TRIANGLES:
+            r = 8  # distance from the center to the vertices
+            points = (f"{x:.1f},{y - r:.1f} {x + r * 0.866:.1f},{y + r / 2:.1f} "
+                      f"{x - r * 0.866:.1f},{y + r / 2:.1f}")
+            self.add(f'<polygon points="{points}" class="triangle {series}"/>')
+        elif series in SQUARES:
+            h = 4.75
+            self.add(f'<rect x="{x - h:.1f}" y="{y - h:.1f}" width="{2 * h:.1f}" height="{2 * h:.1f}" '
+                     f'class="square {series}"/>')
+        elif series in (AMC, AMC_VECTOR, AMC_HASH_SET):
             self.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" class="dot {series}"/>')
         else:
             self.add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5.5" class="ring {series}"/>')
@@ -271,7 +341,7 @@ class Svg:
             f'viewBox="0 0 {self.width} {height:.0f}" role="img" aria-labelledby="title desc">',
             f"<title id=\"title\">{escape(title)}</title>",
             f"<desc id=\"desc\">{escape(description)}</desc>",
-            f"<style>{STYLE + (SMALL_SET_STYLE if self.small_sets else '')}</style>",
+            f"<style>{STYLE + ''.join(self.styles)}</style>",
             f'<rect class="bg" width="{self.width}" height="{height:.0f}" rx="12"/>',
         ]
         with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -331,9 +401,10 @@ def header(svg, left, title, subtitle):
     return y + 12
 
 
-def dumbbell_chart(path, title, subtitle, series, panels, ratio_title, description, ratio_series=AMC):
+def dumbbell_chart(path, title, subtitle, series, panels, ratio_title, description, ratio_series=AMC,
+                   ratio_ref=STD_ORDERED):
     """One row per operation: a dot per container on a shared log time axis, and the speedup of the 'ratio_series'
-    series over the STD_ORDERED one.
+    series over the 'ratio_ref' one.
 
     'series' is the ordered list of (series, container name), 'panels' a list of (panel title, rows), a row being
     (label, {series: time in ns}).
@@ -366,7 +437,7 @@ def dumbbell_chart(path, title, subtitle, series, panels, ratio_title, descripti
             for s, _ in series:  # amc is last: on top
                 if s in row:
                     svg.dot(scale(row[s]), cy, s)
-            number, word = fmt_ratio(row[STD_ORDERED], row[ratio_series])
+            number, word = fmt_ratio(row[ratio_ref], row[ratio_series])
             tspans = f'<tspan class="word">{word}</tspan>'
             if number:
                 tspans = f'<tspan font-weight="600">{number}</tspan> ' + tspans
@@ -462,8 +533,11 @@ def small_vector_rows(bench, type_suffix):
             rows.append((label, row))
     return rows
 
-SET_SERIES = [(STD_ORDERED, "std::set"), (STD_HASHED, "std::unordered_set"), (AMC, "amc::FlatSet")]
-SET_PREFIX = {STD_ORDERED: "REF", STD_HASHED: "REFUno", AMC: "AMC"}
+# amc::FlatSet last, on top of the others
+SET_SERIES = [(STD_ORDERED, "std::set"), (STD_HASHED, "std::unordered_set"), (AMC_HASH_SET, "amc::HashSet"),
+              (AMC_FLAT_HASH_SET, "amc::FlatHashSet"), (AMC, "amc::FlatSet")]
+SET_PREFIX = {STD_ORDERED: "REF", STD_HASHED: "REFUno", AMC_HASH_SET: "AMCHash", AMC_FLAT_HASH_SET: "AMCFlatHash",
+              AMC: "AMC"}
 
 
 def set_runs(bench, with_lookups):
@@ -529,24 +603,29 @@ def lookup_lines(bench, family):
 # SmallSet: kSmallSize of smallsets_benchmark.cpp, also the inline capacity of the SmallVector of a FlatSet
 SMALL_SET_SIZE = 16
 SMALL_SET_TYPES = [("Int", "uint32_t"), ("String", "std::string of 12 characters")]
-SMALL_SET_SERIES = [(STD_ORDERED, "std::set"), (STD_HASHED, "std::unordered_set"), (AMC, "amc::FlatSet"),
+SMALL_SET_SERIES = [(STD_ORDERED, "std::set"), (STD_HASHED, "std::unordered_set"), (AMC_HASH_SET, "amc::HashSet"),
+                    (AMC_FLAT_HASH_SET, "amc::FlatHashSet"), (AMC, "amc::FlatSet"),
                     (SMALL_SET, f"SmallSet<T, {SMALL_SET_SIZE}>"),
-                    (SMALL_FLAT_SET, f"SmallSet<T, {SMALL_SET_SIZE}, FlatSet>")]
+                    (SMALL_FLAT_SET, f"SmallSet<T, {SMALL_SET_SIZE}, FlatSet>"),
+                    (SMALL_HASH_SET, f"SmallHashSet<T, {SMALL_SET_SIZE}>")]
 # The tables also show a FlatSet over a SmallVector, the other inline storage of a set
-SMALL_SET_TABLE_SERIES = (SMALL_SET_SERIES[:3] +
+SMALL_SET_TABLE_SERIES = (SMALL_SET_SERIES[:5] +
                           [(FLAT_SET_SMALL_VECTOR, f"FlatSet, SmallVector<T, {SMALL_SET_SIZE}>")] +
-                          SMALL_SET_SERIES[3:])
-SMALL_SET_PREFIX = {STD_ORDERED: "REF", STD_HASHED: "REFUno", AMC: "AMCFlat", FLAT_SET_SMALL_VECTOR: "AMCFlatSmallVec",
-                    SMALL_SET: "AMCSmall", SMALL_FLAT_SET: "AMCSmallFlat"}
+                          SMALL_SET_SERIES[5:])
+SMALL_SET_PREFIX = {STD_ORDERED: "REF", STD_HASHED: "REFUno", AMC_HASH_SET: "AMCHash", AMC_FLAT_HASH_SET: "AMCFlatHash",
+                    AMC: "AMCFlat", FLAT_SET_SMALL_VECTOR: "AMCFlatSmallVec", SMALL_SET: "AMCSmall",
+                    SMALL_FLAT_SET: "AMCSmallFlat", SMALL_HASH_SET: "AMCSmallHash"}
 
 
 def small_set_rows(bench, type_suffix, series):
-    """Rows of the SmallSet chart: one per percentage of small sets."""
+    """Rows of the SmallSet chart: one per percentage of small sets. The hash sets may be missing (no FlatHashSet of
+    strings, older results)."""
     rows = []
     percents = sorted({int(k.split("/")[1]) for k in bench if k.startswith(f"SmallSizes<AMCSmall{type_suffix}>/")})
     for percent in percents:
         row = {s: bench.get(f"SmallSizes<{SMALL_SET_PREFIX[s]}{type_suffix}>/{percent}") for s, _ in series}
-        if None not in row.values():
+        if all(v is not None for s, v in row.items() if s not in HASH_SETS):
+            row = {s: v for s, v in row.items() if v is not None}
             label = {0: "All large", 100: "All small"}.get(percent, f"{percent} % small")
             rows.append((label, row))
     return rows
@@ -566,6 +645,79 @@ def small_set_lines(bench, family, type_suffix, series, per_element):
     return lines
 
 
+# Hash maps. SMALL_HASH_MAP_SIZE: kSmallSize of hashmaps_benchmark.cpp, the inline capacity of the SmallHashMap
+SMALL_HASH_MAP_SIZE = 8
+HASH_MAP_SERIES = [(STD_HASHED, "std::unordered_map"), (ABSL, "absl::flat_hash_map"),
+                   (AMC_FLAT_HASH_MAP, "amc::FlatHashMap"), (AMC, "amc::HashMap")]
+SMALL_HASH_MAP_SERIES = HASH_MAP_SERIES + [
+    (SMALL_HASH_MAP, f"amc::SmallHashMap<uint32_t, uint32_t, {SMALL_HASH_MAP_SIZE}>")]
+HASH_MAP_PREFIX = {STD_HASHED: "REF", ABSL: "ABSL", AMC: "AMC", AMC_FLAT_HASH_MAP: "AMCFlat",
+                   SMALL_HASH_MAP: "AMCSmall"}
+# (suffix of the benchmarked types, panel title, row prefix in the tables). No FlatHashMap of strings, which are not
+# trivially relocatable with libstdc++.
+HASH_MAP_TYPES = [
+    ("Int", "uint32_t keys and values", "uint32_t"),
+    ("String", "std::string keys of 20 to 30 characters, uint32_t values", "std::string"),
+    ("RelocType", "uint32_t keys, complex trivially relocatable values", "Complex values"),
+    ("IntSet", "uint32_t sets: std::unordered_set, absl::flat_hash_set, amc::FlatHashSet, amc::HashSet",
+     "uint32_t set"),
+]
+# (benchmark family, label of a row from its number of elements, whether the time is divided by the number of elements).
+# The labels of the families with a second argument, the generations of churn, also take the state of the map.
+HASH_MAP_OPS = [
+    ("Build", "Build {}", True),
+    ("BuildFromVector", "Build {} from a vector", True),
+    ("BuildFromFlatMap", "Build {} from a FlatHashMap", True),
+    ("LookUpHit", "Lookup hit in {}", False),
+    ("LookUpMiss", "Lookup miss in {}", False),
+    ("LookUpCompute", "Lookup then compute in {}", False),
+    ("Churn", "Erase + insert in {}", False),
+    ("LookUpHitChurned", "Lookup hit in {}, {}", False),
+    ("LookUpMissChurned", "Lookup miss in {}, {}", False),
+    ("Iterate", "Iterate {}", True),
+    ("SetInsertErase", "Insert {}, erase half", True),
+]
+
+
+def hash_map_rows(bench, type_suffix):
+    """Rows of the hash map chart for the benchmarked types 'type_suffix' ('Int', 'String'...): one per operation and
+    number of elements (and generations of churn), in ns per operation or per element. A series without results (older
+    ones) is left out."""
+    rows = []
+    for family, label, per_element in HASH_MAP_OPS:
+        runs = (re.fullmatch(rf"{family}<AMC{type_suffix}>/(\d+(?:/\d+)?)", name) for name in bench)
+        for args in sorted((m.group(1) for m in runs if m), key=lambda a: [int(x) for x in a.split("/")]):
+            n, *generations = (int(x) for x in args.split("/"))
+            row = {}
+            for s, _ in HASH_MAP_SERIES:
+                v = bench.get(f"{family}<{HASH_MAP_PREFIX[s]}{type_suffix}>/{args}")
+                if v is not None:
+                    row[s] = v / n if per_element else v
+            if STD_HASHED in row and AMC in row:
+                states = ["churned" if g else "new" for g in generations]
+                rows.append((label.format(fmt_count_long(n), *states), row))
+    return rows
+
+
+def small_hash_map_rows(bench):
+    """Rows of the SmallHashMap chart: one per percentage of small maps."""
+    rows = []
+    percents = sorted({int(k.split("/")[1]) for k in bench if k.startswith("SmallMaps<AMCSmallInt>/")})
+    for percent in percents:
+        row = {s: bench.get(f"SmallMaps<{HASH_MAP_PREFIX[s]}Int>/{percent}") for s, _ in SMALL_HASH_MAP_SERIES}
+        row = {s: v for s, v in row.items() if v is not None}
+        if all(s in row for s in (STD_HASHED, AMC, SMALL_HASH_MAP)):
+            label = {0: "All large", 100: "All small"}.get(percent, f"{percent} % small")
+            rows.append((label, row))
+    return rows
+
+
+def ratio_text(ref, amc):
+    """'2.3× faster', '1.5× slower' or 'same', for the tables."""
+    number, word = fmt_ratio(ref, amc)
+    return f"{number} {word}" if number else word
+
+
 def fmt_size(size):
     """'256 KiB', '16 MiB', '1.25 MiB'."""
     return f"{size / 2**20:g} MiB" if size >= 2**20 else f"{size / 2**10:g} KiB"
@@ -575,7 +727,8 @@ def machine(context):
     l2 = next((c["size"] for c in context["caches"] if c["level"] == 2), None)
     l3 = next((c["size"] for c in context["caches"] if c["level"] == 3), None)
     caches = ", ".join(f"L{lvl} {fmt_size(size)}" for lvl, size in ((2, l2), (3, l3)) if size)
-    return f"{context.get('cpu') or 'unknown CPU'} ({caches})"
+    cpu = context.get("cpu") or "unknown CPU"
+    return f"{cpu} ({caches})" if caches else cpu
 
 
 def markdown_table(header, rows):
@@ -591,7 +744,7 @@ def markdown_table(header, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--import", dest="raw_dir", help="directory of the Google Benchmark JSON outputs to import")
-    parser.add_argument("--main", default="gcc13", help="compiler tag of the vector and set charts (default: gcc13)")
+    parser.add_argument("--main", default="gcc13", help="compiler tag of the charts (default: gcc13)")
     args = parser.parse_args()
 
     if args.raw_dir:
@@ -600,7 +753,6 @@ def main():
     if args.main not in results:
         sys.exit(f"no results for compiler '{args.main}', available: {', '.join(sorted(results))}")
     main_name = compiler_name(args.main)
-    tags = sorted(results, key=lambda t: (t != args.main, t))
     tables = []
 
     def where(kind, tag=args.main):
@@ -613,6 +765,15 @@ def main():
             return compiler_name(tag)
         return f"{compiler_name(tag)} on {where(kind, tag)}"
 
+    def same_machine(tag):
+        """Whether the results of the compiler 'tag' come from the machine of the charts."""
+        return any(where(kind, tag) == where(kind) for kind in contexts[tag] if kind in contexts[args.main])
+
+    # The compiler of the charts, then the other ones of its machine, then those of other machines, whose results may
+    # cover only some of the benchmark kinds
+    tags = sorted(results, key=lambda t: (t != args.main, not same_machine(t),
+                                          next(iter(contexts[t].values())).get("cpu") or "", t))
+
     # Vectors
     bench = results[args.main]["vectors"]
     panels = [(name, vector_rows(bench, suffix)) for suffix, name in VECTOR_TYPES]
@@ -622,7 +783,9 @@ def main():
         panels, "amc vs std::vector",
         "Benchmark times of std::vector and amc::vector for several operations and types.")
     for tag in tags:
-        bench = results[tag]["vectors"]
+        bench = results[tag].get("vectors")
+        if bench is None:
+            continue
         rows = []
         for suffix, type_name in VECTOR_TYPES:
             for label, row in vector_rows(bench, suffix):
@@ -643,7 +806,9 @@ def main():
         panels, "SmallVector vs std::vector",
         "Time to fill, read and destroy std::vector, amc::vector and amc::SmallVector, from all small to all large.")
     for tag in tags:
-        bench = results[tag]["vectors"]
+        bench = results[tag].get("vectors")
+        if bench is None:
+            continue
         rows = []
         for suffix, type_name in VECTOR_TYPES:
             for label, row in small_vector_rows(bench, suffix):
@@ -657,20 +822,24 @@ def main():
     bench = results[args.main]["sets"]
     panels = [(name, set_panel_rows(bench, suffix, SET_SERIES)) for suffix, name in VECTOR_TYPES]
     dumbbell_chart(
-        os.path.join(DOCS, "bench_sets.svg"), "amc::FlatSet vs std::set and std::unordered_set",
+        os.path.join(DOCS, "bench_sets.svg"), "amc::FlatSet and the hash sets vs std::set and std::unordered_set",
         f"Time per benchmark iteration, log scale - lower is better · {main_name} · {where('sets')}", SET_SERIES,
-        panels, "amc vs std::set",
-        "Benchmark times of std::set, std::unordered_set and amc::FlatSet for several operations.")
+        panels, "FlatSet vs std::set",
+        "Benchmark times of std::set, std::unordered_set, amc::HashSet, amc::FlatHashSet and amc::FlatSet for "
+        "several operations.")
     for tag in tags:
-        bench = results[tag]["sets"]
+        bench = results[tag].get("sets")
+        if bench is None:
+            continue
         rows = []
         for suffix, type_name in VECTOR_TYPES:
             for label, row in set_panel_rows(bench, suffix, SET_SERIES):
-                number, word = fmt_ratio(row[STD_ORDERED], row[AMC])
-                rows.append([f"{type_name}: {label}", fmt_time(row[STD_ORDERED]),
-                             fmt_time(row[STD_HASHED]) if STD_HASHED in row else "",
-                             fmt_time(row[AMC]), f"{number} {word}" if number else word])
-        columns = ["Operation", "std::set", "std::unordered_set", "amc::FlatSet", "amc vs std::set"]
+                rows.append([f"{type_name}: {label}"] + [fmt_time(row[s]) if s in row else "" for s, _ in SET_SERIES] +
+                            [ratio_text(row[STD_ORDERED], row[AMC]),
+                             ratio_text(row[STD_HASHED], row[AMC_HASH_SET])
+                             if STD_HASHED in row and AMC_HASH_SET in row else ""])
+        columns = (["Operation"] + [name for _, name in SET_SERIES] +
+                   ["FlatSet vs std::set", "HashSet vs std::unordered_set"])
         tables.append((f"Sets, {table_compiler(tag, 'sets')}", markdown_table(columns, rows)))
 
     # Lookups by size, for the compilers of the machine of the charts, which the subtitle names
@@ -680,15 +849,18 @@ def main():
     lines_chart(
         os.path.join(DOCS, "bench_set_lookups.svg"), "uint32_t set lookups by number of elements",
         f"Time per lookup, log-log scale - lower is better · {where('sets')}", SET_SERIES, panels,
-        "Lookup time of std::set, std::unordered_set and amc::FlatSet of uint32_t from 100 to 10 million elements.")
+        "Lookup time of std::set, std::unordered_set, amc::HashSet, amc::FlatHashSet and amc::FlatSet of uint32_t "
+        "from 100 to 10 million elements.")
     for tag in tags:
-        bench = results[tag]["sets"]
+        bench = results[tag].get("sets")
+        if bench is None:
+            continue
         rows = []
         for n in sorted({int(k.split("/")[1]) for k in bench if k.startswith("LookUp<")}):
             row = [fmt_count_long(n)]
             for s, _ in SET_SERIES:
-                ind, chained = (bench[f"{f}<{SET_PREFIX[s]}Int>/{n}"] for f in ("LookUp", "LookUpChained"))
-                row.append(f"{fmt_time(ind)} / {fmt_time(chained)}")
+                ind, chained = (bench.get(f"{f}<{SET_PREFIX[s]}Int>/{n}") for f in ("LookUp", "LookUpChained"))
+                row.append(f"{fmt_time(ind)} / {fmt_time(chained)}" if ind and chained else "")
             rows.append(row)
         tables.append((f"uint32_t lookups (independent / chained), {table_compiler(tag, 'sets')}",
                        markdown_table(["Elements"] + [name for _, name in SET_SERIES], rows)))
@@ -705,7 +877,8 @@ def main():
              f"Time per set, log scale - lower is better · {main_name} · {where('smallsets')}"],
             SMALL_SET_SERIES, panels, "SmallSet with FlatSet vs std::set",
             "Time to fill, look up, read and destroy sets, from all small to all large, for std::set, "
-            "std::unordered_set, amc::FlatSet and amc::SmallSet with a std::set or an amc::FlatSet.",
+            "std::unordered_set, amc::HashSet, amc::FlatHashSet, amc::FlatSet, amc::SmallSet with a std::set or an "
+            "amc::FlatSet, and amc::SmallHashSet.",
             ratio_series=SMALL_FLAT_SET)
         panels = [[(f"{type_name} · {label}", small_set_lines(bench, family, suffix, SMALL_SET_SERIES, per_element))
                    for suffix, type_name in SMALL_SET_TYPES]
@@ -715,8 +888,8 @@ def main():
             [f"Fill: insertions in random order in an empty set, then destruction. Lookups: half of the values are "
              f"present.", f"Log-log scale - lower is better · {main_name} · {where('smallsets')}"], SMALL_SET_SERIES,
             panels,
-            "Fill time per element and lookup time of std::set, std::unordered_set, amc::FlatSet and amc::SmallSet "
-            "from 2 to 4096 elements.")
+            "Fill time per element and lookup time of std::set, std::unordered_set, amc::HashSet, amc::FlatHashSet, "
+            "amc::FlatSet, amc::SmallSet and amc::SmallHashSet from 2 to 4096 elements.")
     for tag in tags:
         bench = results[tag].get("smallsets")
         if bench is None:
@@ -725,7 +898,8 @@ def main():
         for suffix, type_name in SMALL_SET_TYPES:
             for label, row in small_set_rows(bench, suffix, SMALL_SET_TABLE_SERIES):
                 number, word = fmt_ratio(row[STD_ORDERED], row[SMALL_FLAT_SET])
-                rows.append([f"{type_name}: {label}"] + [fmt_time(row[s]) for s, _ in SMALL_SET_TABLE_SERIES] +
+                rows.append([f"{type_name}: {label}"] +
+                            [fmt_time(row[s]) if s in row else "" for s, _ in SMALL_SET_TABLE_SERIES] +
                             [f"{number} {word}" if number else word])
         columns = ["Sets"] + [name for _, name in SMALL_SET_TABLE_SERIES] + ["SmallSet with FlatSet vs std::set"]
         tables.append((f"SmallSet, {table_compiler(tag, 'smallsets')}", markdown_table(columns, rows)))
@@ -735,14 +909,76 @@ def main():
             continue
         rows = []
         for suffix, type_name in SMALL_SET_TYPES:
-            fills = small_set_lines(bench, "Fill", suffix, SMALL_SET_TABLE_SERIES, True)
-            lookups = small_set_lines(bench, "LookUp", suffix, SMALL_SET_TABLE_SERIES, False)
-            for i, (n, _) in enumerate(fills[STD_ORDERED]):
+            fills = {s: dict(pts) for s, pts in small_set_lines(bench, "Fill", suffix, SMALL_SET_TABLE_SERIES,
+                                                                  True).items()}
+            lookups = {s: dict(pts) for s, pts in small_set_lines(bench, "LookUp", suffix, SMALL_SET_TABLE_SERIES,
+                                                                    False).items()}
+            for n in sorted(fills[STD_ORDERED]):
                 rows.append([f"{type_name}: {fmt_count_long(n)}"] +
-                            [f"{fmt_time(fills[s][i][1])} / {fmt_time(lookups[s][i][1])}"
-                             for s, _ in SMALL_SET_TABLE_SERIES])
+                            [f"{fmt_time(fills[s][n])} / {fmt_time(lookups[s][n])}"
+                             if n in fills[s] and n in lookups[s] else "" for s, _ in SMALL_SET_TABLE_SERIES])
         tables.append((f"Sets by number of elements (fill per element / lookup), {table_compiler(tag, 'smallsets')}",
                        markdown_table(["Elements"] + [name for _, name in SMALL_SET_TABLE_SERIES], rows)))
+
+    # Hash maps
+    def hash_map_chart(tag, file_name):
+        bench = results[tag]["hashmaps"]
+        panels = [(title, hash_map_rows(bench, suffix)) for suffix, title, _ in HASH_MAP_TYPES]
+        dumbbell_chart(
+            os.path.join(DOCS, file_name),
+            "amc::HashMap and FlatHashMap vs std::unordered_map and absl::flat_hash_map",
+            ["Pseudo random keys, default hash functions. Build inserts the keys in an empty map, without reserving.",
+             "Build from a vector or a FlatHashMap: the constructor from their iterators.",
+             "Lookup then compute: half of the lookups hit, each followed by 16 dependent multiply-xorshifts.",
+             "New or churned: 36 400 or 1 165 000 elements (74 % load for amc), before or after 20 erasures + "
+             "insertions per element.",
+             "Time per lookup or erase + insert, per element for the builds and Iterate, per inserted value for the "
+             "sets.",
+             f"Log scale - lower is better · {compiler_name(tag)} · {where('hashmaps', tag)}"], HASH_MAP_SERIES, panels,
+            "amc::HashMap vs std::unordered_map",
+            "Benchmark times of std::unordered_map, absl::flat_hash_map, amc::FlatHashMap and amc::HashMap for "
+            "several operations, types and numbers of elements.", ratio_ref=STD_HASHED)
+
+    # The GCC results of the other Linux machines
+    for tag in tags:
+        if (tag.startswith("gcc") and not tag.startswith("gccwin") and "hashmaps" in results[tag]
+                and not same_machine(tag)):
+            hash_map_chart(tag, f"bench_hashmaps_{tag}.svg")
+
+    if "hashmaps" in results[args.main]:
+        bench = results[args.main]["hashmaps"]
+        hash_map_chart(args.main, "bench_hashmaps.svg")
+        dumbbell_chart(
+            os.path.join(DOCS, "bench_smallhashmap.svg"),
+            f"amc::SmallHashMap<K, V, {SMALL_HASH_MAP_SIZE}> vs std::unordered_map",
+            [f"A map gets {SMALL_HASH_MAP_SIZE} keys (small maps) or {4 * SMALL_HASH_MAP_SIZE} (large ones), half of "
+             f"them inserted twice, is looked up as many times as it",
+             "has keys (half of the lookups fail) and is iterated.",
+             f"Time per map, log scale - lower is better · {main_name} · {where('hashmaps')}"], SMALL_HASH_MAP_SERIES,
+            [("uint32_t keys and values", small_hash_map_rows(bench))], "SmallHashMap vs std::unordered_map",
+            "Time to fill, look up, iterate and destroy std::unordered_map, absl::flat_hash_map, amc::FlatHashMap, "
+            "amc::HashMap and amc::SmallHashMap, with a share of small maps.", ratio_series=SMALL_HASH_MAP,
+            ratio_ref=STD_HASHED)
+    for tag in tags:
+        bench = results[tag].get("hashmaps")
+        if bench is None:
+            continue
+        rows = []
+        for suffix, _, type_name in HASH_MAP_TYPES:
+            for label, row in hash_map_rows(bench, suffix):
+                times = [fmt_time(row[s]) if s in row else "" for s, _ in HASH_MAP_SERIES]
+                ratios = [ratio_text(row[STD_HASHED], row[AMC]), ratio_text(row[ABSL], row[AMC]) if ABSL in row else "",
+                          ratio_text(row[AMC], row[AMC_FLAT_HASH_MAP]) if AMC_FLAT_HASH_MAP in row else ""]
+                rows.append([f"{type_name}: {label}"] + times + ratios)
+        columns = (["Operation"] + [name for _, name in HASH_MAP_SERIES] +
+                   ["HashMap vs std::unordered_map", "HashMap vs absl::flat_hash_map", "FlatHashMap vs HashMap"])
+        tables.append((f"Hash maps (time per operation or element), {table_compiler(tag, 'hashmaps')}",
+                       markdown_table(columns, rows)))
+        rows = [[f"uint32_t: {label}"] + [fmt_time(row[s]) if s in row else "" for s, _ in SMALL_HASH_MAP_SERIES] +
+                [ratio_text(row[STD_HASHED], row[SMALL_HASH_MAP])] for label, row in small_hash_map_rows(bench)]
+        columns = ["Maps"] + [name for _, name in SMALL_HASH_MAP_SERIES] + ["SmallHashMap vs std::unordered_map"]
+        tables.append((f"SmallHashMap (time per map), {table_compiler(tag, 'hashmaps')}",
+                       markdown_table(columns, rows)))
 
     # Tables of the benchmarks page
     with open(BENCHMARKS_PAGE, encoding="utf-8") as f:

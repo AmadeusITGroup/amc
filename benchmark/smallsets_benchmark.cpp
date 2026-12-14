@@ -11,6 +11,7 @@
 
 #ifdef AMC_SMALLSET
 #include <amc/flatset.hpp>
+#include <amc/hashset.hpp>
 #include <amc/smallset.hpp>
 #include <amc/smallvector.hpp>
 #endif
@@ -42,6 +43,12 @@ template <class T>
 using AMCSmall = SmallSet<T, kSmallSize>;
 template <class T>
 using AMCSmallFlat = SmallSet<T, kSmallSize, std::less<T>, amc::allocator<T>, FlatSet<T>>;
+template <class T>
+using AMCHash = HashSet<T>;
+template <class T>
+using AMCFlatHash = FlatHashSet<T>;
+template <class T>
+using AMCSmallHash = SmallHashSet<T, kSmallSize>;
 
 using REFInt = REF<uint32_t>;
 using REFUnoInt = REFUno<uint32_t>;
@@ -49,6 +56,9 @@ using AMCFlatInt = AMCFlat<uint32_t>;
 using AMCFlatSmallVecInt = AMCFlatSmallVec<uint32_t>;
 using AMCSmallInt = AMCSmall<uint32_t>;
 using AMCSmallFlatInt = AMCSmallFlat<uint32_t>;
+using AMCHashInt = AMCHash<uint32_t>;
+using AMCFlatHashInt = AMCFlatHash<uint32_t>;
+using AMCSmallHashInt = AMCSmallHash<uint32_t>;
 
 using REFString = REF<std::string>;
 using REFUnoString = REFUno<std::string>;
@@ -56,6 +66,9 @@ using AMCFlatString = AMCFlat<std::string>;
 using AMCFlatSmallVecString = AMCFlatSmallVec<std::string>;
 using AMCSmallString = AMCSmall<std::string>;
 using AMCSmallFlatString = AMCSmallFlat<std::string>;
+// No FlatHashSet of strings: std::string is not trivially relocatable with libstdc++
+using AMCHashString = AMCHash<std::string>;
+using AMCSmallHashString = AMCSmallHash<std::string>;
 
 template <class T>
 T MakeValue(uint32_t v);
@@ -196,6 +209,18 @@ void SizesArgs(benchmark::Benchmark* b) { b->RangeMultiplier(2)->Range(2, kMaxSi
 
 AMC_SMALLSET_BENCHMARKS(Int);
 AMC_SMALLSET_BENCHMARKS(String);
+
+// The hash sets of amc, compared with std::unordered_set and the SmallSets
+#define AMC_HASHSET_BENCHMARKS(SetType)                           \
+  BENCHMARK_TEMPLATE(SmallSizes, SetType)->Apply(SmallSizesArgs); \
+  BENCHMARK_TEMPLATE(Fill, SetType)->Apply(SizesArgs);            \
+  BENCHMARK_TEMPLATE(LookUp, SetType)->Apply(SizesArgs)
+
+AMC_HASHSET_BENCHMARKS(AMCHashInt);
+AMC_HASHSET_BENCHMARKS(AMCFlatHashInt);
+AMC_HASHSET_BENCHMARKS(AMCHashString);
+AMC_HASHSET_BENCHMARKS(AMCSmallHashInt);
+AMC_HASHSET_BENCHMARKS(AMCSmallHashString);
 
 #endif
 

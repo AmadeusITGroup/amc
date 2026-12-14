@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="682" viewBox="0 0 880 682" role="img" aria-labelledby="title desc">
 <title id="title">uint32_t set lookups by number of elements</title>
-<desc id="desc">Lookup time of std::set, std::unordered_set and amc::FlatSet of uint32_t from 100 to 10 million elements.</desc>
+<desc id="desc">Lookup time of std::set, std::unordered_set, amc::HashSet, amc::FlatHashSet and amc::FlatSet of uint32_t from 100 to 10 million elements.</desc>
 <style>
 :root { --bg: #f6f8fa; --ink: #1f2328; --ink2: #59636e; --grid: #e1e4e8; --axis: #c8d1da;
         --s-ref: #eb6834; --s-uno: #1baf7a; --s-amc: #2a78d6; }
@@ -27,6 +27,11 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 .dot.amc { fill: var(--s-amc); } .dot.amcv { fill: var(--s-uno); }
 .line.ref { stroke: var(--s-ref); fill: none; } .line.uno { stroke: var(--s-uno); fill: none; }
 .line.amc { stroke: var(--s-amc); fill: none; }
+.dot.amchash { fill: var(--s-uno); }
+.triangle { fill: var(--bg); stroke-width: 2.25; stroke-linejoin: round; }
+.triangle.amcflathash { stroke: var(--s-uno); }
+.line.amchash { stroke: var(--s-uno); stroke-dasharray: 6 4; fill: none; }
+.line.amcflathash { stroke: var(--s-uno); stroke-dasharray: 2 3; fill: none; }
 </style>
 <rect class="bg" width="880" height="682" rx="12"/>
 <text x="28.0" y="44.0" class="title" text-anchor="start">uint32_t set lookups by number of elements</text>
@@ -37,16 +42,22 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <line x1="147.6" y1="92.0" x2="169.6" y2="92.0" class="line uno"/>
 <circle cx="158.6" cy="92.0" r="5.5" class="ring uno"/>
 <text x="177.6" y="96.0" class="label" text-anchor="start">std::unordered_set</text>
-<line x1="349.2" y1="92.0" x2="371.2" y2="92.0" class="line amc"/>
-<circle cx="360.2" cy="92.0" r="4.5" class="dot amc"/>
-<text x="379.2" y="96.0" class="label" text-anchor="start">amc::FlatSet</text>
+<line x1="349.2" y1="92.0" x2="371.2" y2="92.0" class="line amchash"/>
+<circle cx="360.2" cy="92.0" r="4.5" class="dot amchash"/>
+<text x="379.2" y="96.0" class="label" text-anchor="start">amc::HashSet</text>
+<line x1="501.6" y1="92.0" x2="523.6" y2="92.0" class="line amcflathash"/>
+<polygon points="512.6,84.0 519.5,96.0 505.7,96.0" class="triangle amcflathash"/>
+<text x="531.6" y="96.0" class="label" text-anchor="start">amc::FlatHashSet</text>
+<line x1="686.8" y1="92.0" x2="708.8" y2="92.0" class="line amc"/>
+<circle cx="697.8" cy="92.0" r="4.5" class="dot amc"/>
+<text x="716.8" y="96.0" class="label" text-anchor="start">amc::FlatSet</text>
 <text x="28.0" y="134.0" class="panel" text-anchor="start">GCC 13 · independent lookups</text>
-<line x1="74.0" y1="308.7" x2="422.0" y2="308.7" class="grid"/>
-<text x="68.0" y="312.7" class="tick" text-anchor="end">10 ns</text>
-<line x1="74.0" y1="238.0" x2="422.0" y2="238.0" class="grid"/>
-<text x="68.0" y="242.0" class="tick" text-anchor="end">100 ns</text>
-<line x1="74.0" y1="167.3" x2="422.0" y2="167.3" class="grid"/>
-<text x="68.0" y="171.3" class="tick" text-anchor="end">1 µs</text>
+<line x1="74.0" y1="287.1" x2="422.0" y2="287.1" class="grid"/>
+<text x="68.0" y="291.1" class="tick" text-anchor="end">10 ns</text>
+<line x1="74.0" y1="225.8" x2="422.0" y2="225.8" class="grid"/>
+<text x="68.0" y="229.8" class="tick" text-anchor="end">100 ns</text>
+<line x1="74.0" y1="164.5" x2="422.0" y2="164.5" class="grid"/>
+<text x="68.0" y="168.5" class="tick" text-anchor="end">1 µs</text>
 <text x="84.0" y="354.0" class="tick" text-anchor="middle">100</text>
 <text x="149.6" y="354.0" class="tick" text-anchor="middle">1k</text>
 <text x="215.2" y="354.0" class="tick" text-anchor="middle">10k</text>
@@ -54,34 +65,48 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="346.4" y="354.0" class="tick" text-anchor="middle">1M</text>
 <text x="412.0" y="354.0" class="tick" text-anchor="middle">10M</text>
 <line x1="74.0" y1="336.0" x2="422.0" y2="336.0" class="axis"/>
-<path d="M84.0,283.3 L149.6,270.8 L215.2,254.2 L280.8,232.0 L346.4,181.2 L412.0,157.1" class="line ref"/>
-<circle cx="84.0" cy="283.3" r="5.5" class="ring ref"/>
-<circle cx="149.6" cy="270.8" r="5.5" class="ring ref"/>
-<circle cx="215.2" cy="254.2" r="5.5" class="ring ref"/>
-<circle cx="280.8" cy="232.0" r="5.5" class="ring ref"/>
-<circle cx="346.4" cy="181.2" r="5.5" class="ring ref"/>
-<circle cx="412.0" cy="157.1" r="5.5" class="ring ref"/>
-<path d="M84.0,318.9 L149.6,315.9 L215.2,310.7 L280.8,309.2 L346.4,253.4 L412.0,244.9" class="line uno"/>
-<circle cx="84.0" cy="318.9" r="5.5" class="ring uno"/>
-<circle cx="149.6" cy="315.9" r="5.5" class="ring uno"/>
-<circle cx="215.2" cy="310.7" r="5.5" class="ring uno"/>
-<circle cx="280.8" cy="309.2" r="5.5" class="ring uno"/>
-<circle cx="346.4" cy="253.4" r="5.5" class="ring uno"/>
-<circle cx="412.0" cy="244.9" r="5.5" class="ring uno"/>
-<path d="M84.0,328.0 L149.6,318.3 L215.2,306.0 L280.8,289.5 L346.4,275.8 L412.0,220.0" class="line amc"/>
-<circle cx="84.0" cy="328.0" r="4.5" class="dot amc"/>
-<circle cx="149.6" cy="318.3" r="4.5" class="dot amc"/>
-<circle cx="215.2" cy="306.0" r="4.5" class="dot amc"/>
-<circle cx="280.8" cy="289.5" r="4.5" class="dot amc"/>
-<circle cx="346.4" cy="275.8" r="4.5" class="dot amc"/>
-<circle cx="412.0" cy="220.0" r="4.5" class="dot amc"/>
+<path d="M84.0,265.1 L149.6,254.3 L215.2,240.2 L280.8,223.4 L346.4,183.3 L412.0,160.8" class="line ref"/>
+<circle cx="84.0" cy="265.1" r="5.5" class="ring ref"/>
+<circle cx="149.6" cy="254.3" r="5.5" class="ring ref"/>
+<circle cx="215.2" cy="240.2" r="5.5" class="ring ref"/>
+<circle cx="280.8" cy="223.4" r="5.5" class="ring ref"/>
+<circle cx="346.4" cy="183.3" r="5.5" class="ring ref"/>
+<circle cx="412.0" cy="160.8" r="5.5" class="ring ref"/>
+<path d="M84.0,296.5 L149.6,294.0 L215.2,288.8 L280.8,288.8 L346.4,241.6 L412.0,233.5" class="line uno"/>
+<circle cx="84.0" cy="296.5" r="5.5" class="ring uno"/>
+<circle cx="149.6" cy="294.0" r="5.5" class="ring uno"/>
+<circle cx="215.2" cy="288.8" r="5.5" class="ring uno"/>
+<circle cx="280.8" cy="288.8" r="5.5" class="ring uno"/>
+<circle cx="346.4" cy="241.6" r="5.5" class="ring uno"/>
+<circle cx="412.0" cy="233.5" r="5.5" class="ring uno"/>
+<path d="M84.0,321.0 L149.6,320.1 L215.2,319.4 L280.8,309.5 L346.4,290.8 L412.0,243.8" class="line amchash"/>
+<circle cx="84.0" cy="321.0" r="4.5" class="dot amchash"/>
+<circle cx="149.6" cy="320.1" r="4.5" class="dot amchash"/>
+<circle cx="215.2" cy="319.4" r="4.5" class="dot amchash"/>
+<circle cx="280.8" cy="309.5" r="4.5" class="dot amchash"/>
+<circle cx="346.4" cy="290.8" r="4.5" class="dot amchash"/>
+<circle cx="412.0" cy="243.8" r="4.5" class="dot amchash"/>
+<path d="M84.0,320.3 L149.6,317.9 L215.2,317.4 L280.8,311.8 L346.4,303.8 L412.0,254.0" class="line amcflathash"/>
+<polygon points="84.0,312.3 90.9,324.3 77.1,324.3" class="triangle amcflathash"/>
+<polygon points="149.6,309.9 156.5,321.9 142.7,321.9" class="triangle amcflathash"/>
+<polygon points="215.2,309.4 222.1,321.4 208.3,321.4" class="triangle amcflathash"/>
+<polygon points="280.8,303.8 287.7,315.8 273.9,315.8" class="triangle amcflathash"/>
+<polygon points="346.4,295.8 353.3,307.8 339.5,307.8" class="triangle amcflathash"/>
+<polygon points="412.0,246.0 418.9,258.0 405.1,258.0" class="triangle amcflathash"/>
+<path d="M84.0,305.3 L149.6,296.6 L215.2,286.5 L280.8,271.2 L346.4,260.0 L412.0,213.2" class="line amc"/>
+<circle cx="84.0" cy="305.3" r="4.5" class="dot amc"/>
+<circle cx="149.6" cy="296.6" r="4.5" class="dot amc"/>
+<circle cx="215.2" cy="286.5" r="4.5" class="dot amc"/>
+<circle cx="280.8" cy="271.2" r="4.5" class="dot amc"/>
+<circle cx="346.4" cy="260.0" r="4.5" class="dot amc"/>
+<circle cx="412.0" cy="213.2" r="4.5" class="dot amc"/>
 <text x="458.0" y="134.0" class="panel" text-anchor="start">Clang 23 · independent lookups</text>
-<line x1="504.0" y1="308.7" x2="852.0" y2="308.7" class="grid"/>
-<text x="498.0" y="312.7" class="tick" text-anchor="end">10 ns</text>
-<line x1="504.0" y1="238.0" x2="852.0" y2="238.0" class="grid"/>
-<text x="498.0" y="242.0" class="tick" text-anchor="end">100 ns</text>
-<line x1="504.0" y1="167.3" x2="852.0" y2="167.3" class="grid"/>
-<text x="498.0" y="171.3" class="tick" text-anchor="end">1 µs</text>
+<line x1="504.0" y1="287.1" x2="852.0" y2="287.1" class="grid"/>
+<text x="498.0" y="291.1" class="tick" text-anchor="end">10 ns</text>
+<line x1="504.0" y1="225.8" x2="852.0" y2="225.8" class="grid"/>
+<text x="498.0" y="229.8" class="tick" text-anchor="end">100 ns</text>
+<line x1="504.0" y1="164.5" x2="852.0" y2="164.5" class="grid"/>
+<text x="498.0" y="168.5" class="tick" text-anchor="end">1 µs</text>
 <text x="514.0" y="354.0" class="tick" text-anchor="middle">100</text>
 <text x="579.6" y="354.0" class="tick" text-anchor="middle">1k</text>
 <text x="645.2" y="354.0" class="tick" text-anchor="middle">10k</text>
@@ -89,34 +114,48 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="776.4" y="354.0" class="tick" text-anchor="middle">1M</text>
 <text x="842.0" y="354.0" class="tick" text-anchor="middle">10M</text>
 <line x1="504.0" y1="336.0" x2="852.0" y2="336.0" class="axis"/>
-<path d="M514.0,298.9 L579.6,285.0 L645.2,272.4 L710.8,252.4 L776.4,207.9 L842.0,180.2" class="line ref"/>
-<circle cx="514.0" cy="298.9" r="5.5" class="ring ref"/>
-<circle cx="579.6" cy="285.0" r="5.5" class="ring ref"/>
-<circle cx="645.2" cy="272.4" r="5.5" class="ring ref"/>
-<circle cx="710.8" cy="252.4" r="5.5" class="ring ref"/>
-<circle cx="776.4" cy="207.9" r="5.5" class="ring ref"/>
-<circle cx="842.0" cy="180.2" r="5.5" class="ring ref"/>
-<path d="M514.0,318.1 L579.6,315.8 L645.2,310.2 L710.8,309.0 L776.4,254.0 L842.0,246.0" class="line uno"/>
-<circle cx="514.0" cy="318.1" r="5.5" class="ring uno"/>
-<circle cx="579.6" cy="315.8" r="5.5" class="ring uno"/>
-<circle cx="645.2" cy="310.2" r="5.5" class="ring uno"/>
-<circle cx="710.8" cy="309.0" r="5.5" class="ring uno"/>
-<circle cx="776.4" cy="254.0" r="5.5" class="ring uno"/>
-<circle cx="842.0" cy="246.0" r="5.5" class="ring uno"/>
-<path d="M514.0,329.3 L579.6,319.8 L645.2,309.2 L710.8,293.2 L776.4,278.1 L842.0,223.4" class="line amc"/>
-<circle cx="514.0" cy="329.3" r="4.5" class="dot amc"/>
-<circle cx="579.6" cy="319.8" r="4.5" class="dot amc"/>
-<circle cx="645.2" cy="309.2" r="4.5" class="dot amc"/>
-<circle cx="710.8" cy="293.2" r="4.5" class="dot amc"/>
-<circle cx="776.4" cy="278.1" r="4.5" class="dot amc"/>
-<circle cx="842.0" cy="223.4" r="4.5" class="dot amc"/>
+<path d="M514.0,278.6 L579.6,266.4 L645.2,255.7 L710.8,240.5 L776.4,202.9 L842.0,179.7" class="line ref"/>
+<circle cx="514.0" cy="278.6" r="5.5" class="ring ref"/>
+<circle cx="579.6" cy="266.4" r="5.5" class="ring ref"/>
+<circle cx="645.2" cy="255.7" r="5.5" class="ring ref"/>
+<circle cx="710.8" cy="240.5" r="5.5" class="ring ref"/>
+<circle cx="776.4" cy="202.9" r="5.5" class="ring ref"/>
+<circle cx="842.0" cy="179.7" r="5.5" class="ring ref"/>
+<path d="M514.0,294.7 L579.6,291.3 L645.2,287.0 L710.8,288.2 L776.4,241.6 L842.0,233.2" class="line uno"/>
+<circle cx="514.0" cy="294.7" r="5.5" class="ring uno"/>
+<circle cx="579.6" cy="291.3" r="5.5" class="ring uno"/>
+<circle cx="645.2" cy="287.0" r="5.5" class="ring uno"/>
+<circle cx="710.8" cy="288.2" r="5.5" class="ring uno"/>
+<circle cx="776.4" cy="241.6" r="5.5" class="ring uno"/>
+<circle cx="842.0" cy="233.2" r="5.5" class="ring uno"/>
+<path d="M514.0,318.4 L579.6,316.7 L645.2,315.8 L710.8,306.8 L776.4,291.1 L842.0,240.1" class="line amchash"/>
+<circle cx="514.0" cy="318.4" r="4.5" class="dot amchash"/>
+<circle cx="579.6" cy="316.7" r="4.5" class="dot amchash"/>
+<circle cx="645.2" cy="315.8" r="4.5" class="dot amchash"/>
+<circle cx="710.8" cy="306.8" r="4.5" class="dot amchash"/>
+<circle cx="776.4" cy="291.1" r="4.5" class="dot amchash"/>
+<circle cx="842.0" cy="240.1" r="4.5" class="dot amchash"/>
+<path d="M514.0,318.7 L579.6,316.4 L645.2,316.2 L710.8,309.6 L776.4,302.4 L842.0,249.8" class="line amcflathash"/>
+<polygon points="514.0,310.7 520.9,322.7 507.1,322.7" class="triangle amcflathash"/>
+<polygon points="579.6,308.4 586.5,320.4 572.7,320.4" class="triangle amcflathash"/>
+<polygon points="645.2,308.2 652.1,320.2 638.3,320.2" class="triangle amcflathash"/>
+<polygon points="710.8,301.6 717.7,313.6 703.9,313.6" class="triangle amcflathash"/>
+<polygon points="776.4,294.4 783.3,306.4 769.5,306.4" class="triangle amcflathash"/>
+<polygon points="842.0,241.8 848.9,253.8 835.1,253.8" class="triangle amcflathash"/>
+<path d="M514.0,305.6 L579.6,297.2 L645.2,287.6 L710.8,273.8 L776.4,261.1 L842.0,215.4" class="line amc"/>
+<circle cx="514.0" cy="305.6" r="4.5" class="dot amc"/>
+<circle cx="579.6" cy="297.2" r="4.5" class="dot amc"/>
+<circle cx="645.2" cy="287.6" r="4.5" class="dot amc"/>
+<circle cx="710.8" cy="273.8" r="4.5" class="dot amc"/>
+<circle cx="776.4" cy="261.1" r="4.5" class="dot amc"/>
+<circle cx="842.0" cy="215.4" r="4.5" class="dot amc"/>
 <text x="28.0" y="404.0" class="panel" text-anchor="start">GCC 13 · chained lookups</text>
-<line x1="74.0" y1="578.7" x2="422.0" y2="578.7" class="grid"/>
-<text x="68.0" y="582.7" class="tick" text-anchor="end">10 ns</text>
-<line x1="74.0" y1="508.0" x2="422.0" y2="508.0" class="grid"/>
-<text x="68.0" y="512.0" class="tick" text-anchor="end">100 ns</text>
-<line x1="74.0" y1="437.3" x2="422.0" y2="437.3" class="grid"/>
-<text x="68.0" y="441.3" class="tick" text-anchor="end">1 µs</text>
+<line x1="74.0" y1="557.1" x2="422.0" y2="557.1" class="grid"/>
+<text x="68.0" y="561.1" class="tick" text-anchor="end">10 ns</text>
+<line x1="74.0" y1="495.8" x2="422.0" y2="495.8" class="grid"/>
+<text x="68.0" y="499.8" class="tick" text-anchor="end">100 ns</text>
+<line x1="74.0" y1="434.5" x2="422.0" y2="434.5" class="grid"/>
+<text x="68.0" y="438.5" class="tick" text-anchor="end">1 µs</text>
 <text x="84.0" y="624.0" class="tick" text-anchor="middle">100</text>
 <text x="149.6" y="624.0" class="tick" text-anchor="middle">1k</text>
 <text x="215.2" y="624.0" class="tick" text-anchor="middle">10k</text>
@@ -124,34 +163,48 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="346.4" y="624.0" class="tick" text-anchor="middle">1M</text>
 <text x="412.0" y="624.0" class="tick" text-anchor="middle">10M</text>
 <line x1="74.0" y1="606.0" x2="422.0" y2="606.0" class="axis"/>
-<path d="M84.0,551.7 L149.6,540.6 L215.2,524.9 L280.8,501.1 L346.4,449.6 L412.0,426.5" class="line ref"/>
-<circle cx="84.0" cy="551.7" r="5.5" class="ring ref"/>
-<circle cx="149.6" cy="540.6" r="5.5" class="ring ref"/>
-<circle cx="215.2" cy="524.9" r="5.5" class="ring ref"/>
-<circle cx="280.8" cy="501.1" r="5.5" class="ring ref"/>
-<circle cx="346.4" cy="449.6" r="5.5" class="ring ref"/>
-<circle cx="412.0" cy="426.5" r="5.5" class="ring ref"/>
-<path d="M84.0,568.5 L149.6,567.7 L215.2,556.8 L280.8,532.1 L346.4,468.5 L412.0,459.6" class="line uno"/>
-<circle cx="84.0" cy="568.5" r="5.5" class="ring uno"/>
-<circle cx="149.6" cy="567.7" r="5.5" class="ring uno"/>
-<circle cx="215.2" cy="556.8" r="5.5" class="ring uno"/>
-<circle cx="280.8" cy="532.1" r="5.5" class="ring uno"/>
-<circle cx="346.4" cy="468.5" r="5.5" class="ring uno"/>
-<circle cx="412.0" cy="459.6" r="5.5" class="ring uno"/>
-<path d="M84.0,562.1 L149.6,554.6 L215.2,546.5 L280.8,541.8 L346.4,529.8 L412.0,485.4" class="line amc"/>
-<circle cx="84.0" cy="562.1" r="4.5" class="dot amc"/>
-<circle cx="149.6" cy="554.6" r="4.5" class="dot amc"/>
-<circle cx="215.2" cy="546.5" r="4.5" class="dot amc"/>
-<circle cx="280.8" cy="541.8" r="4.5" class="dot amc"/>
-<circle cx="346.4" cy="529.8" r="4.5" class="dot amc"/>
-<circle cx="412.0" cy="485.4" r="4.5" class="dot amc"/>
+<path d="M84.0,534.1 L149.6,524.6 L215.2,510.5 L280.8,493.3 L346.4,452.2 L412.0,430.4" class="line ref"/>
+<circle cx="84.0" cy="534.1" r="5.5" class="ring ref"/>
+<circle cx="149.6" cy="524.6" r="5.5" class="ring ref"/>
+<circle cx="215.2" cy="510.5" r="5.5" class="ring ref"/>
+<circle cx="280.8" cy="493.3" r="5.5" class="ring ref"/>
+<circle cx="346.4" cy="452.2" r="5.5" class="ring ref"/>
+<circle cx="412.0" cy="430.4" r="5.5" class="ring ref"/>
+<path d="M84.0,548.3 L149.6,547.6 L215.2,538.3 L280.8,520.8 L346.4,466.9 L412.0,455.1" class="line uno"/>
+<circle cx="84.0" cy="548.3" r="5.5" class="ring uno"/>
+<circle cx="149.6" cy="547.6" r="5.5" class="ring uno"/>
+<circle cx="215.2" cy="538.3" r="5.5" class="ring uno"/>
+<circle cx="280.8" cy="520.8" r="5.5" class="ring uno"/>
+<circle cx="346.4" cy="466.9" r="5.5" class="ring uno"/>
+<circle cx="412.0" cy="455.1" r="5.5" class="ring uno"/>
+<path d="M84.0,549.8 L149.6,549.4 L215.2,546.1 L280.8,537.2 L346.4,524.1 L412.0,470.5" class="line amchash"/>
+<circle cx="84.0" cy="549.8" r="4.5" class="dot amchash"/>
+<circle cx="149.6" cy="549.4" r="4.5" class="dot amchash"/>
+<circle cx="215.2" cy="546.1" r="4.5" class="dot amchash"/>
+<circle cx="280.8" cy="537.2" r="4.5" class="dot amchash"/>
+<circle cx="346.4" cy="524.1" r="4.5" class="dot amchash"/>
+<circle cx="412.0" cy="470.5" r="4.5" class="dot amchash"/>
+<path d="M84.0,542.0 L149.6,541.7 L215.2,539.3 L280.8,538.2 L346.4,530.8 L412.0,484.3" class="line amcflathash"/>
+<polygon points="84.0,534.0 90.9,546.0 77.1,546.0" class="triangle amcflathash"/>
+<polygon points="149.6,533.7 156.5,545.7 142.7,545.7" class="triangle amcflathash"/>
+<polygon points="215.2,531.3 222.1,543.3 208.3,543.3" class="triangle amcflathash"/>
+<polygon points="280.8,530.2 287.7,542.2 273.9,542.2" class="triangle amcflathash"/>
+<polygon points="346.4,522.8 353.3,534.8 339.5,534.8" class="triangle amcflathash"/>
+<polygon points="412.0,476.3 418.9,488.3 405.1,488.3" class="triangle amcflathash"/>
+<path d="M84.0,542.7 L149.6,536.3 L215.2,529.5 L280.8,525.2 L346.4,515.0 L412.0,478.5" class="line amc"/>
+<circle cx="84.0" cy="542.7" r="4.5" class="dot amc"/>
+<circle cx="149.6" cy="536.3" r="4.5" class="dot amc"/>
+<circle cx="215.2" cy="529.5" r="4.5" class="dot amc"/>
+<circle cx="280.8" cy="525.2" r="4.5" class="dot amc"/>
+<circle cx="346.4" cy="515.0" r="4.5" class="dot amc"/>
+<circle cx="412.0" cy="478.5" r="4.5" class="dot amc"/>
 <text x="458.0" y="404.0" class="panel" text-anchor="start">Clang 23 · chained lookups</text>
-<line x1="504.0" y1="578.7" x2="852.0" y2="578.7" class="grid"/>
-<text x="498.0" y="582.7" class="tick" text-anchor="end">10 ns</text>
-<line x1="504.0" y1="508.0" x2="852.0" y2="508.0" class="grid"/>
-<text x="498.0" y="512.0" class="tick" text-anchor="end">100 ns</text>
-<line x1="504.0" y1="437.3" x2="852.0" y2="437.3" class="grid"/>
-<text x="498.0" y="441.3" class="tick" text-anchor="end">1 µs</text>
+<line x1="504.0" y1="557.1" x2="852.0" y2="557.1" class="grid"/>
+<text x="498.0" y="561.1" class="tick" text-anchor="end">10 ns</text>
+<line x1="504.0" y1="495.8" x2="852.0" y2="495.8" class="grid"/>
+<text x="498.0" y="499.8" class="tick" text-anchor="end">100 ns</text>
+<line x1="504.0" y1="434.5" x2="852.0" y2="434.5" class="grid"/>
+<text x="498.0" y="438.5" class="tick" text-anchor="end">1 µs</text>
 <text x="514.0" y="624.0" class="tick" text-anchor="middle">100</text>
 <text x="579.6" y="624.0" class="tick" text-anchor="middle">1k</text>
 <text x="645.2" y="624.0" class="tick" text-anchor="middle">10k</text>
@@ -159,26 +212,40 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="776.4" y="624.0" class="tick" text-anchor="middle">1M</text>
 <text x="842.0" y="624.0" class="tick" text-anchor="middle">10M</text>
 <line x1="504.0" y1="606.0" x2="852.0" y2="606.0" class="axis"/>
-<path d="M514.0,553.8 L579.6,544.0 L645.2,527.6 L710.8,501.6 L776.4,449.5 L842.0,426.8" class="line ref"/>
-<circle cx="514.0" cy="553.8" r="5.5" class="ring ref"/>
-<circle cx="579.6" cy="544.0" r="5.5" class="ring ref"/>
-<circle cx="645.2" cy="527.6" r="5.5" class="ring ref"/>
-<circle cx="710.8" cy="501.6" r="5.5" class="ring ref"/>
-<circle cx="776.4" cy="449.5" r="5.5" class="ring ref"/>
-<circle cx="842.0" cy="426.8" r="5.5" class="ring ref"/>
-<path d="M514.0,568.2 L579.6,567.3 L645.2,556.7 L710.8,532.2 L776.4,469.8 L842.0,459.7" class="line uno"/>
-<circle cx="514.0" cy="568.2" r="5.5" class="ring uno"/>
-<circle cx="579.6" cy="567.3" r="5.5" class="ring uno"/>
-<circle cx="645.2" cy="556.7" r="5.5" class="ring uno"/>
-<circle cx="710.8" cy="532.2" r="5.5" class="ring uno"/>
-<circle cx="776.4" cy="469.8" r="5.5" class="ring uno"/>
-<circle cx="842.0" cy="459.7" r="5.5" class="ring uno"/>
-<path d="M514.0,562.1 L579.6,554.7 L645.2,546.9 L710.8,542.2 L776.4,530.0 L842.0,485.9" class="line amc"/>
-<circle cx="514.0" cy="562.1" r="4.5" class="dot amc"/>
-<circle cx="579.6" cy="554.7" r="4.5" class="dot amc"/>
-<circle cx="645.2" cy="546.9" r="4.5" class="dot amc"/>
-<circle cx="710.8" cy="542.2" r="4.5" class="dot amc"/>
-<circle cx="776.4" cy="530.0" r="4.5" class="dot amc"/>
-<circle cx="842.0" cy="485.9" r="4.5" class="dot amc"/>
+<path d="M514.0,535.6 L579.6,527.1 L645.2,513.4 L710.8,494.9 L776.4,452.3 L842.0,430.3" class="line ref"/>
+<circle cx="514.0" cy="535.6" r="5.5" class="ring ref"/>
+<circle cx="579.6" cy="527.1" r="5.5" class="ring ref"/>
+<circle cx="645.2" cy="513.4" r="5.5" class="ring ref"/>
+<circle cx="710.8" cy="494.9" r="5.5" class="ring ref"/>
+<circle cx="776.4" cy="452.3" r="5.5" class="ring ref"/>
+<circle cx="842.0" cy="430.3" r="5.5" class="ring ref"/>
+<path d="M514.0,547.8 L579.6,547.2 L645.2,537.8 L710.8,520.7 L776.4,467.3 L842.0,455.2" class="line uno"/>
+<circle cx="514.0" cy="547.8" r="5.5" class="ring uno"/>
+<circle cx="579.6" cy="547.2" r="5.5" class="ring uno"/>
+<circle cx="645.2" cy="537.8" r="5.5" class="ring uno"/>
+<circle cx="710.8" cy="520.7" r="5.5" class="ring uno"/>
+<circle cx="776.4" cy="467.3" r="5.5" class="ring uno"/>
+<circle cx="842.0" cy="455.2" r="5.5" class="ring uno"/>
+<path d="M514.0,549.1 L579.6,548.8 L645.2,545.6 L710.8,536.6 L776.4,523.8 L842.0,470.6" class="line amchash"/>
+<circle cx="514.0" cy="549.1" r="4.5" class="dot amchash"/>
+<circle cx="579.6" cy="548.8" r="4.5" class="dot amchash"/>
+<circle cx="645.2" cy="545.6" r="4.5" class="dot amchash"/>
+<circle cx="710.8" cy="536.6" r="4.5" class="dot amchash"/>
+<circle cx="776.4" cy="523.8" r="4.5" class="dot amchash"/>
+<circle cx="842.0" cy="470.6" r="4.5" class="dot amchash"/>
+<path d="M514.0,550.8 L579.6,550.7 L645.2,547.6 L710.8,546.3 L776.4,536.9 L842.0,485.4" class="line amcflathash"/>
+<polygon points="514.0,542.8 520.9,554.8 507.1,554.8" class="triangle amcflathash"/>
+<polygon points="579.6,542.7 586.5,554.7 572.7,554.7" class="triangle amcflathash"/>
+<polygon points="645.2,539.6 652.1,551.6 638.3,551.6" class="triangle amcflathash"/>
+<polygon points="710.8,538.3 717.7,550.3 703.9,550.3" class="triangle amcflathash"/>
+<polygon points="776.4,528.9 783.3,540.9 769.5,540.9" class="triangle amcflathash"/>
+<polygon points="842.0,477.4 848.9,489.4 835.1,489.4" class="triangle amcflathash"/>
+<path d="M514.0,542.7 L579.6,536.3 L645.2,529.5 L710.8,525.4 L776.4,515.3 L842.0,478.9" class="line amc"/>
+<circle cx="514.0" cy="542.7" r="4.5" class="dot amc"/>
+<circle cx="579.6" cy="536.3" r="4.5" class="dot amc"/>
+<circle cx="645.2" cy="529.5" r="4.5" class="dot amc"/>
+<circle cx="710.8" cy="525.4" r="4.5" class="dot amc"/>
+<circle cx="776.4" cy="515.3" r="4.5" class="dot amc"/>
+<circle cx="842.0" cy="478.9" r="4.5" class="dot amc"/>
 <text x="28.0" y="660.0" class="subtitle" text-anchor="start">Number of elements in the set, log scale</text>
 </svg>

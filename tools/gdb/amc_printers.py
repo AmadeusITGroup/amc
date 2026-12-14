@@ -1,5 +1,5 @@
-"""GDB pretty-printers for the amc containers: the vectors (vector, SmallVector, FixedCapacityVector, inplace_vector)
-and the sets (FlatSet, SmallSet, the iterator of a SmallSet and their node handles).
+"""GDB pretty-printers for the amc containers: the vectors (vector, SmallVector, FixedCapacityVector, inplace_vector),
+the sets (FlatSet, SmallSet, their iterators and node handles), and the hash tables and their iterators.
 
 Usage in GDB:
     source /path/to/amc/tools/gdb/amc_printers.py
@@ -18,7 +18,11 @@ import gdb
 import gdb.printing
 
 
-# Matches amc::<name> and amc::<inline_ns>::<name> (without nested types).
+# Matches amc::HashTable and amc::<inline_ns>::HashTable (without nested types).
+_HASH_TABLE_PREFIX_RE = re.compile(r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?HashTable$")
+_HASH_ITER_PREFIX_RE = re.compile(
+    r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?hash_details::HashIterator$"
+)
 _VECTOR_PREFIX_RE = re.compile(r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?Vector$")
 _FLAT_SET_PREFIX_RE = re.compile(r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?FlatSet$")
 _SMALL_SET_PREFIX_RE = re.compile(r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?SmallSet$")
@@ -28,6 +32,17 @@ _SMALL_SET_ITER_PREFIX_RE = re.compile(
 _NODE_HANDLE_PREFIX_RE = re.compile(
     r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?set_details::NodeHandle$"
 )
+_MAP_NODE_HANDLE_PREFIX_RE = re.compile(
+    r"^amc::(?:[A-Za-z_][A-Za-z0-9_]*::)?hash_details::MapNodeHandle$"
+)
+
+# Constants from include/amc/hashtable.hpp.
+_GROUP_BYTES = 16
+_GROUP_LANES = 12
+_ALIVE_BYTE = 1
+_END_BYTE = 2
+_CHUNK_GROUPS = 256
+_CHUNK_ALIVE_BYTES = 4096
 
 
 def _template_prefix(typename):
@@ -47,6 +62,14 @@ def _template_prefix(typename):
             if depth == 0:
                 return typename[:lt] if idx == len(typename) - 1 else None
     return None
+
+
+def _has_field(gdb_type, name):
+    """Return True if a struct/union gdb.Type has a direct field with the given name."""
+    for field in gdb_type.fields():
+        if field.name == name:
+            return True
+    return False
 
 
 def _type_prefix(gdb_type):
@@ -206,6 +229,189 @@ class _ContainerElements:
         return True
 
 
+def _element_from_slot(slot, elem_field=None):
+    """Extract the user value (std::pair<const Key, T> or Key) from a hash_details::Slot."""
+    storage = slot["e"]
+    if elem_field is None:
+        elem_field = "val" if _has_field(storage.type, "val") else "mut"
+    return storage[elem_field], elem_field
+
+
+class HashTablePrinter:
+    """Pretty-printer for amc::HashTable (HashMap, HashSet, FlatHashMap, FlatHashSet,
+    SmallHashMap, SmallHashSet)."""
+
+    def __init__(self, val):
+        self._val = val
+        base_type = val.type.strip_typedefs().unqualified()
+        self._is_map = base_type.template_argument(1).code != gdb.TYPE_CODE_VOID
+        self._inline_cap = int(base_type.template_argument(6))
+        self._flat = bool(int(base_type.template_argument(7)))
+        self._size = int(val["_size"])
+
+    def _container_name(self):
+        if self._flat:
+            return "amc::FlatHashMap" if self._is_map else "amc::FlatHashSet"
+        if self._inline_cap > 0:
+            return "amc::SmallHashMap" if self._is_map else "amc::SmallHashSet"
+        return "amc::HashMap" if self._is_map else "amc::HashSet"
+
+    def to_string(self):
+        noun = "element" if self._size == 1 else "elements"
+        return f"{self._container_name()} with {self._size} {noun}"
+
+    def display_hint(self):
+        return "map" if self._is_map else "array"
+
+    def _iter_flat_slots(self, inferior):
+        heap = self._val["_h"]
+        p_slots = heap["pSlots"]
+        p_groups = self._val["_pGroups"]
+        if int(p_slots) == 0 or int(p_groups) == 0:
+            return
+
+        nb_groups = int(heap["mask"]) + 1
+        groups_addr = int(p_groups)
+        yielded = 0
+
+        for g_start in range(0, nb_groups, _CHUNK_GROUPS):
+            count = min(_CHUNK_GROUPS, nb_groups - g_start)
+            raw = bytes(
+                inferior.read_memory(
+                    groups_addr + g_start * _GROUP_BYTES, count * _GROUP_BYTES
+                )
+            )
+            for offset in range(count):
+                base = offset * _GROUP_BYTES
+                slot_base = (g_start + offset) * _GROUP_LANES
+                for lane in range(_GROUP_LANES):
+                    if raw[base + lane] != 0:
+                        yield (p_slots + slot_base + lane).dereference()
+                        yielded += 1
+                        if yielded >= self._size:
+                            return
+
+    def _iter_inline_slots(self, inferior, slot_ptr_type):
+        inline = self._val["_in"]
+        end_pos = min(int(self._val["_end"]), self._inline_cap)
+        if end_pos == 0:
+            return
+        slots_addr = inline["slots"].address
+        alive_addr = inline["alive"].address
+        if slots_addr is None or alive_addr is None:
+            return
+
+        p_slots = slots_addr.cast(slot_ptr_type)
+        alive = bytes(inferior.read_memory(int(alive_addr), end_pos))
+        yielded = 0
+
+        for pos in range(end_pos):
+            state = alive[pos]
+            if state == _END_BYTE:
+                return
+            if state == _ALIVE_BYTE:
+                yield (p_slots + pos).dereference()
+                yielded += 1
+                if yielded >= self._size:
+                    return
+
+    def _iter_dense_heap_slots(self, inferior, slot_type):
+        heap = self._val["_h"]
+        p_slots = heap["pSlots"]
+        if int(p_slots) == 0:
+            return
+
+        cap = int(heap["cap"])
+        first = int(heap["first"])
+        end_pos = int(self._val["_end"])
+        if first >= end_pos or end_pos > cap:
+            return
+
+        # Matches HashTable::AliveOf: align (pSlots + cap) up to 8 bytes.
+        alive_base = int(p_slots) + cap * slot_type.sizeof
+        alive_addr = (alive_base + 7) & ~7
+        yielded = 0
+
+        for pos_start in range(first, end_pos, _CHUNK_ALIVE_BYTES):
+            count = min(_CHUNK_ALIVE_BYTES, end_pos - pos_start)
+            alive = bytes(inferior.read_memory(alive_addr + pos_start, count))
+            for offset in range(count):
+                state = alive[offset]
+                if state == _END_BYTE:
+                    return
+                if state == _ALIVE_BYTE:
+                    yield (p_slots + pos_start + offset).dereference()
+                    yielded += 1
+                    if yielded >= self._size:
+                        return
+
+    def _iter_slots(self):
+        if self._size == 0:
+            return
+
+        inferior = gdb.selected_inferior()
+        slot_ptr_type = self._val["_h"]["pSlots"].type
+
+        if self._flat:
+            yield from self._iter_flat_slots(inferior)
+        elif self._inline_cap > 0 and int(self._val["_pGroups"]) == 0:
+            yield from self._iter_inline_slots(inferior, slot_ptr_type)
+        else:
+            yield from self._iter_dense_heap_slots(inferior, slot_ptr_type.target())
+
+    def children(self):
+        try:
+            idx = 0
+            elem_field = None
+            for slot in self._iter_slots():
+                elem, elem_field = _element_from_slot(slot, elem_field)
+                if self._is_map:
+                    yield (f"[{idx}]", elem["first"])
+                    idx += 1
+                    yield (f"[{idx}]", elem["second"])
+                    idx += 1
+                else:
+                    yield (f"[{idx}]", elem)
+                    idx += 1
+        except gdb.MemoryError:
+            return
+
+
+class HashIteratorPrinter:
+    """Pretty-printer for amc::hash_details::HashIterator<SlotT, Value, kFlat, IsConst>."""
+
+    def __init__(self, val):
+        self._val = val
+        it_type = val.type.strip_typedefs().unqualified()
+        # hash_details::Slot<Key, T, Link, kHashed>: a map if T is not void (the slots of the maps whose
+        # std::pair<Key, T> is not standard layout have no 'val' member, like the ones of the sets)
+        slot_type = it_type.template_argument(0).strip_typedefs()
+        self._is_map = slot_type.template_argument(1).code != gdb.TYPE_CODE_VOID
+
+    def _is_end(self):
+        """end() has a null slot, and so has an iterator incremented past the last element: at the end byte of the
+        dense storage, or at the sentinel group of the flat storage, whose byte (1) is never a fingerprint there."""
+        return int(self._val["_pSlot"]) == 0
+
+    def to_string(self):
+        if self._is_end():
+            return "amc::HashIterator (end)"
+        return "amc::HashIterator"
+
+    def children(self):
+        if self._is_end():
+            return
+        try:
+            elem, _ = _element_from_slot(self._val["_pSlot"].dereference())
+            if self._is_map:
+                yield ("first", elem["first"])
+                yield ("second", elem["second"])
+            else:
+                yield ("value", elem)
+        except gdb.MemoryError:
+            return
+
+
 class VectorPrinter:
     """Pretty-printer for amc::Vector (vector, SmallVector, FixedCapacityVector, inplace_vector)."""
 
@@ -343,11 +549,14 @@ class SmallSetIteratorPrinter:
 
 
 class NodeHandlePrinter:
-    """Pretty-printer for amc::set_details::NodeHandle, the node_type of FlatSet and SmallSet: its element, alive if
-    and only if the std::optional of its allocator is engaged."""
+    """Pretty-printer for amc::set_details::NodeHandle (the node_type of FlatSet, SmallSet, HashSet, FlatHashSet and
+    SmallHashSet) and amc::hash_details::MapNodeHandle (the one of the hash maps): their element, alive if and only if
+    the std::optional of their allocator is engaged."""
 
     def __init__(self, val):
         self._val = val
+        self._is_map = _MAP_NODE_HANDLE_PREFIX_RE.match(_type_prefix(val.type) or "") is not None
+        self._name = "amc::MapNodeHandle" if self._is_map else "amc::NodeHandle"
 
     def _engaged(self):
         alloc = self._val["_alloc"]
@@ -364,11 +573,18 @@ class NodeHandlePrinter:
         return False
 
     def to_string(self):
-        return "amc::NodeHandle" if self._engaged() else "amc::NodeHandle (empty)"
+        return self._name if self._engaged() else f"{self._name} (empty)"
 
     def children(self):
-        if self._engaged():
-            yield ("value", self._val["_s"]["v"])
+        if not self._engaged():
+            return
+        storage = self._val["_s"]
+        if self._is_map:
+            pair = storage["kv"]
+            yield ("key", pair["first"])
+            yield ("mapped", pair["second"])
+        else:
+            yield ("value", storage["v"])
 
 
 class _AmcSubprinter(gdb.printing.SubPrettyPrinter):
@@ -390,11 +606,14 @@ class AmcPrettyPrinter(gdb.printing.PrettyPrinter):
     def __init__(self):
         super().__init__("amc", [])
         self.subprinters = [
+            _AmcSubprinter("HashTable", _HASH_TABLE_PREFIX_RE, HashTablePrinter),
+            _AmcSubprinter("HashIterator", _HASH_ITER_PREFIX_RE, HashIteratorPrinter),
             _AmcSubprinter("Vector", _VECTOR_PREFIX_RE, VectorPrinter),
             _AmcSubprinter("FlatSet", _FLAT_SET_PREFIX_RE, FlatSetPrinter),
             _AmcSubprinter("SmallSet", _SMALL_SET_PREFIX_RE, SmallSetPrinter),
             _AmcSubprinter("SmallSetIterator", _SMALL_SET_ITER_PREFIX_RE, SmallSetIteratorPrinter),
             _AmcSubprinter("NodeHandle", _NODE_HANDLE_PREFIX_RE, NodeHandlePrinter),
+            _AmcSubprinter("MapNodeHandle", _MAP_NODE_HANDLE_PREFIX_RE, NodeHandlePrinter),
         ]
 
     def __call__(self, val):

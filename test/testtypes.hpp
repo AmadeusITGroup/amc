@@ -517,6 +517,16 @@ static_assert(amc::is_trivially_relocatable<ComplexTriviallyRelocatableType>::va
 static_assert(!amc::is_trivially_relocatable<ComplexNonTriviallyRelocatableType>::value, "");
 static_assert(!amc::is_trivially_relocatable<NonTriviallyRelocatableType>::value, "");
 
+/// Throws an 'Exception', always, but without the optimizer knowing it: in Release, MSVC would warn that the code of
+/// the headers of amc following an inlined call to a function which always throws is unreachable (C4702).
+template <class Exception>
+void AlwaysThrow() {
+  static volatile bool doThrow = true;
+  if (doThrow) {
+    throw Exception();
+  }
+}
+
 struct MoveForbiddenException {};
 
 template <bool IsTriviallyRelocatable>
@@ -525,8 +535,11 @@ struct MoveForbidden {
 
   MoveForbidden(const MoveForbidden&) = delete;
   MoveForbidden& operator=(const MoveForbidden&) = delete;
-  MoveForbidden(MoveForbidden&&) { throw MoveForbiddenException(); }
-  MoveForbidden& operator=(MoveForbidden&&) { throw MoveForbiddenException(); }
+  MoveForbidden(MoveForbidden&&) { AlwaysThrow<MoveForbiddenException>(); }
+  MoveForbidden& operator=(MoveForbidden&&) {
+    AlwaysThrow<MoveForbiddenException>();
+    return *this;
+  }
 
   using trivially_relocatable =
       typename std::conditional<IsTriviallyRelocatable, std::true_type, std::false_type>::type;

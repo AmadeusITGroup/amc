@@ -428,7 +428,8 @@ inline std::pair<InputIt, OutputIt> uninitialized_move_n(InputIt first, Size cou
 #ifdef AMC_ASAN_ANNOTATIONS
 /// AddressSanitizer annotations (see AMC_ASAN_ANNOTATIONS). Only defined with them: the containers call them through
 /// AMC_ASAN_ANNOTATE or under AMC_ASAN_ANNOTATIONS, and without the sanitizer, inline functions which nothing calls
-/// would count as uncovered lines in the coverage report.
+/// would count as uncovered lines in the coverage report. Without them, the ones that the hash tables name in the
+/// discarded branches of 'if constexpr (hash_details::kAsanAnnotations)' are only declared (see below).
 namespace memory_details {
 /// Tells AddressSanitizer that the 'n' bytes at 'p' must not be accessed: it then reports their use (use-after-poison).
 /// Its shadow memory describes granules of 8 bytes by the number of their first bytes which may be accessed: a granule
@@ -505,6 +506,16 @@ inline bool RelocateBytes(void* dest, const void* src, std::size_t n, std::size_
   return false;
 }
 
+/// Copies the 'n' bytes of trivially relocatable objects from 'src' to 'dest', which do not overlap, like memcpy, with
+/// their poisoned bytes (see RelocateBytes).
+inline void RelocateDisjointBytes(void* dest, const void* src, std::size_t n) noexcept {
+  if (HasPoisonedBytes(src, n)) {
+    CopyPoisonedBytes(static_cast<char*>(dest), static_cast<const char*>(src), n);
+    return;
+  }
+  std::memcpy(dest, src, n);
+}
+
 /// Re-establishes the annotations of an object moved with its poisoned bytes (see RelocateBytes): nothing by default,
 /// the moved poisoning stays. The amc containers with an inline storage define an overload, found by argument-dependent
 /// lookup (a hidden friend of Vector and of HashTable), which poisons its slots without element from its state.
@@ -544,6 +555,26 @@ inline void RelocateObjects(T* dest, const T* src, std::size_t n) noexcept {
   ReannotateObjects(dest, n);
 }
 }  // namespace memory_details
+#else
+namespace memory_details {
+/// Only declared without the annotations: the hash tables name these functions in the discarded branches of
+/// 'if constexpr (hash_details::kAsanAnnotations)', whose names are looked up when the templates are defined, but which
+/// are never instantiated. They need no definition, which would count as uncovered lines in the coverage report.
+void PoisonBytes(const void* p, std::size_t n) noexcept;
+void UnpoisonBytes(const void* p, std::size_t n) noexcept;
+bool HasPoisonedBytes(const void* p, std::size_t n) noexcept;
+void RelocateDisjointBytes(void* dest, const void* src, std::size_t n) noexcept;
+template <class T>
+void ReannotateObjects(const T* first, std::size_t n) noexcept;
+}  // namespace memory_details
+#endif
+
+// Copies the bytes of trivially relocatable objects which do not overlap (see RelocateDisjointBytes): a plain memcpy
+// without the annotations, whose code is then unchanged.
+#ifdef AMC_ASAN_ANNOTATIONS
+#define AMC_RELOCATE_DISJOINT_BYTES(dest, src, n) ::amc::memory_details::RelocateDisjointBytes(dest, src, n)
+#else
+#define AMC_RELOCATE_DISJOINT_BYTES(dest, src, n) ::std::memcpy(dest, src, n)
 #endif
 
 /// Useful helping functions taking advantage of the properties of trivially relocatable types.

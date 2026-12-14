@@ -1,0 +1,12 @@
+# Codecov, which receives the coverage of the ci_coverage job of workflows/ubuntu.yml.
+coverage:
+  status:
+    # Informational: by default this status fails on any decrease of the total coverage, which a large addition causes
+    # even when its new lines are tested (llvm-cov also counts the code evaluated only at compile time as never run).
+    project:
+      default:
+        informational: true
+    # The coverage of the lines that a pull request changes stays a check.
+    patch:
+      default:
+        target: auto
