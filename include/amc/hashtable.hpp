@@ -774,7 +774,8 @@ class AMC_EMPTY_BASES HashTable
     AMC_HASHTABLE_CHECKS(if (!checksPending) { _reserved = std::numeric_limits<SizeType>::max(); });
     const auto mergeAll = [&] {
       if constexpr (std::is_nothrow_invocable<const Hash&, const Key&>::value) {
-        if (pSrc == &source && hasIndex() && groupCount() >= kMergeLookAheadMinGroups) {
+        if (pSrc == &source && hasIndex() &&
+            groupCount() >= (kFlat ? kSearchLookAheadMinGroups : kMergeLookAheadMinGroups)) {
           if constexpr (kFlat && F2 && std::is_same<H2, Hash>::value && std::is_empty<Hash>::value) {
             if (_salt == source._salt) {
               // Same salt and flat storage: accesses are already sequential.
@@ -1128,7 +1129,8 @@ class AMC_EMPTY_BASES HashTable
         }
       }
       if constexpr (std::is_nothrow_invocable<const Hash&, const Key&>::value) {
-        if (AMC_UNLIKELY(o.hasIndex() && o.groupCount() >= kSearchLookAheadMinGroups)) {
+        if (AMC_UNLIKELY(o.hasIndex() &&
+                         o.groupCount() >= (kCacheHash ? kSearchLookAheadMinGroups : kMergeLookAheadMinGroups))) {
           return denseEqualsAhead<false>(o);
         }
       }
