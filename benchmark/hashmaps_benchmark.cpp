@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <amc/hashmap.hpp>
 #include <amc/hashset.hpp>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -41,6 +44,13 @@ using AMCIntSet = amc::HashSet<uint32_t>;
 using AMCFlatInt = amc::FlatHashMap<uint32_t, uint32_t>;
 using AMCFlatRelocType = amc::FlatHashMap<uint32_t, ComplexTriviallyRelocatableType>;
 using AMCFlatIntSet = amc::FlatHashSet<uint32_t>;
+
+/// std::hash<uint32_t> under another name: a hash function of the user, which clear() of an amc::HashMap never calls
+/// (see Clear).
+struct UserHash {
+  std::size_t operator()(uint32_t key) const noexcept { return std::hash<uint32_t>{}(key); }
+};
+using AMCIntUserHash = amc::HashMap<uint32_t, uint32_t, UserHash>;
 
 #ifdef AMC_BENCHMARK_ABSEIL
 // absl::flat_hash_map of Abseil (https://github.com/abseil/abseil-cpp), Google's Swiss table, with its default hash
@@ -528,6 +538,130 @@ void SmallMaps(benchmark::State& state) {
   state.SetItemsProcessed(static_cast<int64_t>(state.iterations()));
 }
 
+/// The sizes of the maps of MergeIntoEmpty, MergeHalfPresent, Equal and EraseRange: 6 elements per group of the index
+/// of the amc maps (half of their maximum load), with 2^13 to 2^17 groups. They hash keys ahead of their accesses to
+/// the index from kSearchLookAheadMinGroups (2^14) groups in operator== and erase(first, last) of an amc::HashMap,
+/// from kMergeLookAheadMinGroups (2^16) in merge (hash_details::TableBase).
+void LookAheadArgs(benchmark::Benchmark* b) {
+  for (int log2Groups = 13; log2Groups <= 17; ++log2Groups) {
+    b->Arg(int64_t{6} << log2Groups);
+  }
+}
+
+/// Merges 'src' into 'dst', per element of 'src'. Only the merge is measured (manual time), not the copies of the maps
+/// that it modifies.
+template <class Map>
+void MergeImpl(benchmark::State& state, const Map& dst, const Map& src) {
+  for (auto _ : state) {
+    Map d(dst);
+    Map s(src);
+    const auto start = std::chrono::steady_clock::now();
+    d.merge(s);
+    benchmark::DoNotOptimize(d);
+    const auto end = std::chrono::steady_clock::now();
+    state.SetIterationTime(std::chrono::duration<double>(end - start).count());
+  }
+  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * static_cast<int64_t>(src.size()));
+}
+
+/// Merges a map of state.range(0) random keys into an empty map. An empty amc map takes the salt of its source (the
+/// hash function of the hash tables in docs/containers.md): an amc::FlatHashMap then writes the elements in the order
+/// of their home groups, without hashing keys ahead.
+template <class Map>
+void MergeIntoEmpty(benchmark::State& state) {
+  const auto size = static_cast<uint32_t>(state.range(0));
+  MergeImpl(state, Map(), MakeMap<Map>(MakeKeys<Map>(0, size)));
+}
+
+/// Merges a map of state.range(0) / 2 random keys into a map of state.range(0) keys holding half of them: the other
+/// half moves, without growing the index.
+template <class Map>
+void MergeHalfPresent(benchmark::State& state) {
+  const auto size = static_cast<uint32_t>(state.range(0));
+  const auto keys = MakeKeys<Map>(0, size);
+  const auto absentKeys = MakeKeys<Map>(size, size / 4);
+  Map src;
+  for (uint32_t i = 0; i < size / 4; ++i) {
+    src[keys[4 * i]] = i;
+    src[absentKeys[i]] = i;
+  }
+  MergeImpl(state, MakeMap<Map>(keys), src);
+}
+
+/// Compares two maps of the same state.range(0) random keys and values, inserted in different orders: two amc maps of
+/// other salts, whose elements are at other places.
+template <class Map>
+void Equal(benchmark::State& state) {
+  const auto size = static_cast<uint32_t>(state.range(0));
+  auto keys = MakeKeys<Map>(0, size);
+  Map a;
+  for (uint32_t k : keys) {
+    a[k] = k;
+  }
+  for (uint32_t i = size; i > 1; --i) {
+    std::swap(keys[i - 1], keys[static_cast<std::size_t>(HashValue64(size + i) % i)]);
+  }
+  Map b;
+  for (uint32_t k : keys) {
+    b[k] = k;
+  }
+  if (!(a == b)) {
+    state.SkipWithError("the maps differ");
+    return;
+  }
+  for (auto _ : state) {
+    bool equal = a == b;
+    benchmark::DoNotOptimize(equal);
+  }
+  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * static_cast<int64_t>(a.size()));
+}
+
+/// Erases the middle half of a map of state.range(0) random keys, in the order of its iterators, with erase(first,
+/// last), per element erased. Only the erasure is measured (manual time), not the copies of the map that it modifies.
+template <class Map>
+void EraseRange(benchmark::State& state) {
+  const auto size = static_cast<uint32_t>(state.range(0));
+  const Map source = MakeMap<Map>(MakeKeys<Map>(0, size));
+  const auto quarter = static_cast<std::ptrdiff_t>(source.size() / 4U);
+  for (auto _ : state) {
+    Map m(source);
+    const auto first = std::next(m.cbegin(), quarter);
+    const auto last = std::next(first, 2 * quarter);
+    const auto start = std::chrono::steady_clock::now();
+    m.erase(first, last);
+    benchmark::DoNotOptimize(m);
+    const auto end = std::chrono::steady_clock::now();
+    state.SetIterationTime(std::chrono::duration<double>(end - start).count());
+  }
+  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * 2 * quarter);
+}
+
+/// Inserts state.range(0) random keys in a map then clears it, in a loop, the map having grown to 100 000 elements
+/// before: an amc map keeps its index of 16 384 groups, std::unordered_map its buckets. An amc::HashMap with std::hash
+/// of integer keys removes its elements one by one while its index has more than kClearByElementGroups (16) groups per
+/// element (hash_details::TableBase), so up to 1 023 elements here, and zeroes its index otherwise, as an
+/// amc::FlatHashMap and an amc::HashMap with a hash function of the user always do (AMCIntUserHash).
+template <class Map>
+void Clear(benchmark::State& state) {
+  constexpr uint32_t kGrownSize = 100000;
+  // the keys of the cycles in turn: enough of them so that the branch predictor cannot learn their cycle
+  constexpr uint32_t kNbKeys = 1U << 16U;
+  const auto size = static_cast<uint32_t>(state.range(0));
+  const auto keys = MakeKeys<Map>(kGrownSize, kNbKeys);
+  Map m = MakeMap<Map>(MakeKeys<Map>(0, kGrownSize));
+  m.clear();
+  uint32_t next = 0;
+  for (auto _ : state) {
+    for (uint32_t i = 0; i < size; ++i) {
+      m[keys[next]] = i;
+      next = (next + 1U) & (kNbKeys - 1U);
+    }
+    m.clear();
+  }
+  benchmark::DoNotOptimize(m);
+  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * size);
+}
+
 }  // namespace
 
 // From maps fitting in the L1 cache to maps much bigger than the L3 cache
@@ -596,6 +730,23 @@ BENCHMARK_TEMPLATE(SmallMaps, REFInt)->Arg(90)->Arg(50);
 BENCHMARK_TEMPLATE(SmallMaps, AMCInt)->Arg(90)->Arg(50);
 BENCHMARK_TEMPLATE(SmallMaps, AMCFlatInt)->Arg(90)->Arg(50);
 BENCHMARK_TEMPLATE(SmallMaps, AMCSmallInt)->Arg(90)->Arg(50);
+
+// Not charted: on both sides of the thresholds of the merges, comparisons, range erasures (see LookAheadArgs) and
+// clear() (see Clear) of the amc maps. Without std::unordered_map for the merges and range erasures, whose copies of
+// its nodes at each iteration would take most of the time of the run.
+BENCHMARK_TEMPLATE(MergeIntoEmpty, AMCInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(MergeIntoEmpty, AMCFlatInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(MergeHalfPresent, AMCInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(MergeHalfPresent, AMCFlatInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(Equal, REFInt)->Apply(LookAheadArgs);
+BENCHMARK_TEMPLATE(Equal, AMCInt)->Apply(LookAheadArgs);
+BENCHMARK_TEMPLATE(Equal, AMCFlatInt)->Apply(LookAheadArgs);
+BENCHMARK_TEMPLATE(EraseRange, AMCInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(EraseRange, AMCFlatInt)->Apply(LookAheadArgs)->UseManualTime();
+BENCHMARK_TEMPLATE(Clear, REFInt)->Arg(8)->Arg(64)->Arg(1000)->Arg(2000);
+BENCHMARK_TEMPLATE(Clear, AMCInt)->Arg(8)->Arg(64)->Arg(1000)->Arg(2000);
+BENCHMARK_TEMPLATE(Clear, AMCIntUserHash)->Arg(8)->Arg(64)->Arg(1000)->Arg(2000);
+BENCHMARK_TEMPLATE(Clear, AMCFlatInt)->Arg(8)->Arg(64)->Arg(1000)->Arg(2000);
 
 // absl::flat_hash_map (the Swiss tables of Abseil), with the option AMC_BENCHMARK_ABSEIL
 #ifdef AMC_BENCHMARK_ABSEIL
