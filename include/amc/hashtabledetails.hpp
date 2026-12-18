@@ -1560,7 +1560,8 @@ class TableBase {
   /// Flat storage prefetches the preferred slot cache line once the index exceeds this many groups.
   static constexpr std::size_t kPrefetchMinGroups = 4096;
 
-  /// Prefetch look-ahead distance and group-count thresholds for large-index batch loops.
+  /// Prefetch look-ahead distance and group-count thresholds for large-index batch loops: insertions of ranges and
+  /// index rebuilds; erase(first, last), flat merges, operator== with stored hashes or flat; the other ones.
   static constexpr unsigned int kIndexLookAhead = 16;
   static_assert((kIndexLookAhead & (kIndexLookAhead - 1U)) == 0, "the rings of the look-aheads are masked");
   static constexpr std::size_t kInsertLookAheadMinGroups = 1UL << 13U;
