@@ -211,6 +211,8 @@ mkdir -p corpus && build-fuzz/test/hashtables_fuzz -workers=8 -jobs=8 -max_total
 
 It is compiled with `-O1` and the assertions of the headers, whatever the build type. A failing input is written to a `crash-*` file: `hashtables_fuzz crash-*` replays it, with `AMC_FUZZ_TRACE=1` to print the operations. With `AMC_FUZZ_SWEEP=1`, each operation of each input fails at each of its calls in turn: `AMC_FUZZ_SWEEP=1 hashtables_fuzz -runs=0 corpus` replays a corpus this way.
 
+The workflow `fuzz.yml` fuzzes the hash tables twice a week, and for 10 minutes on the pull requests changing them: libFuzzer on corpora kept in the Actions cache, and `hashtables_fuzz_test` with new seeds with GCC, in 32 bits with and without SSE2 and on aarch64. A failing run keeps the failing inputs as artifacts.
+
 The CI builds and tests amc with GCC 8 to 13, Clang 17, 19, 20, 21 and 23 (Linux), MSVC 2022 and clang-cl (Windows, 32 and 64-bit) and Apple Clang (macOS), in C++17, C++20 and C++23, with and without the sanitizers and the non-standard extensions. It tests the C++20 module with Clang 19 and 21, GCC 15 and MSVC 2022.
 
 ## Documentation
