@@ -161,6 +161,25 @@ jobs:
       - name: test
         run: cd build && ctest -j --output-on-failure
 
+  # ThreadSanitizer, for HashTableTest.ConcurrentReadsAndConstructions (lookups in tables shared by threads, and tables
+  # built in parallel, whose salts come from per-thread sequences). Only hashtables_test: the other tests start no
+  # threads. In CMAKE_CXX_FLAGS, so that GoogleTest is instrumented too
+  ci_thread_sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        run: |
+          wget --retry-connrefused --waitretry=5 --tries=5 https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+      - name: cmake
+        run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=-fsanitize=thread -DAMC_WARNINGS_AS_ERRORS=ON
+      - name: build
+        run: cmake --build build --target hashtables_test --parallel $(nproc)
+      - name: test
+        run: cd build && ctest -R '^hashtables_test$' --output-on-failure
+
   ci_coverage:
     runs-on: ubuntu-latest
     permissions:
