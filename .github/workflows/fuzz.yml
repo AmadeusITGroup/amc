@@ -1,0 +1,163 @@
+name: Fuzzing
+
+# Long fuzzing of the hash tables (test/hashtables_fuzz.cpp): libFuzzer on corpora kept in the cache from one scheduled
+# run to the next, and the differential test with new seeds in the configurations that libFuzzer does not build. Twice a
+# week, by hand, and shortly on the pull requests changing the hash tables or their fuzzer.
+on:
+  schedule:
+    # Twice a week: the cache deletes the entries not read for 7 days, and the corpora with them
+    - cron: "23 2 * * 1,4"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Fuzzing time of each job, in minutes (a job stops after 6 hours)
+        type: number
+        default: 60
+  pull_request:
+    paths:
+      - .github/workflows/fuzz.yml
+      - include/amc/hash*.hpp
+      - test/hashtables_fuzz.cpp
+      - test/hashtablemodels.hpp
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MINUTES: ${{ github.event_name == 'pull_request' && '10' || inputs.minutes || '60' }}
+
+jobs:
+  # One libFuzzer process per core, sharing the corpus directory. Not -fork: with Clang 23, the parent process of the
+  # fork mode crashed after 9 minutes to 3 hours (in libFuzzer, outside amc)
+  libfuzzer:
+    name: libfuzzer (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # with the invalidation checks, on by default with the address sanitizer
+          - { name: cxx23, standard: 23, pedantic: "OFF", defines: "", sweep: "", max_len: 4096, timeout: 120, corpus: cxx23 }
+          # the layout and moves of a release build, without the non-standard features
+          - { name: cxx17-pedantic-nochecks, standard: 17, pedantic: "ON", defines: "-DAMC_NO_HASHTABLE_INVALIDATION_CHECKS", sweep: "", max_len: 4096, timeout: 120, corpus: cxx17-pedantic-nochecks }
+          # each operation of an input fails at each of its calls in turn (AMC_FUZZ_SWEEP), from short inputs of the
+          # cxx23 corpus. No corpus of its own: replaying it would sweep each of its inputs again
+          - { name: sweep, standard: 23, pedantic: "OFF", defines: "", sweep: "1", max_len: 128, timeout: 900, corpus: cxx23 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        run: |
+          wget --retry-connrefused --waitretry=5 --tries=5 https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+      - name: build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DAMC_PEDANTIC=${{ matrix.pedantic }} -DCMAKE_CXX_FLAGS="${{ matrix.defines }}" -DAMC_ENABLE_FUZZING=ON
+          cmake --build build --target hashtables_fuzz --parallel $(nproc)
+      - name: restore the corpus
+        uses: actions/cache/restore@v6
+        with:
+          path: corpus
+          key: fuzz-${{ matrix.corpus }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-${{ matrix.corpus }}-
+      - name: fuzz
+        id: fuzz
+        run: |
+          mkdir -p corpus seeds artifacts
+          if [ -n "${{ matrix.sweep }}" ]; then
+            export AMC_FUZZ_SWEEP=1
+            find corpus -type f -size -$((${{ matrix.max_len }} + 1))c | shuf -n 1000 | xargs -r mv -t seeds
+            rm -rf corpus && mkdir corpus
+          fi
+          echo "${{ matrix.name }}: $(ls corpus | wc -l) inputs in the corpus, $(ls seeds | wc -l) seeds, $(nproc) processes for $MINUTES min"
+          for w in $(seq $(nproc)); do
+            build/test/hashtables_fuzz -seed=$((GITHUB_RUN_ID % 1000000 * 100 + w)) -max_total_time=$((MINUTES * 60)) \
+              -max_len=${{ matrix.max_len }} -len_control=0 -timeout=${{ matrix.timeout }} -rss_limit_mb=3072 \
+              -print_final_stats=1 -artifact_prefix=artifacts/ corpus seeds > fuzz-$w.log 2>&1 &
+          done
+          status=0
+          for pid in $(jobs -p); do wait $pid || status=1; done
+          for log in fuzz-*.log; do echo "::group::$log"; tail -n 40 $log; echo "::endgroup::"; done
+          execs=$(cat fuzz-*.log | awk '/^stat::number_of_executed_units:/ { s += $2 } END { print s + 0 }')
+          echo "${{ matrix.name }}: $execs executions, $(ls corpus | wc -l) inputs in the corpus, $(ls artifacts | wc -l) failures" >> $GITHUB_STEP_SUMMARY
+          exit $status
+      - name: save the corpus
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && matrix.sweep == '' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: corpus
+          key: fuzz-${{ matrix.corpus }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: upload the failing inputs
+        # replay one with 'AMC_FUZZ_TRACE=1 hashtables_fuzz <file>' (and AMC_FUZZ_SWEEP=1 for the sweep job)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-${{ matrix.name }}
+          path: |
+            artifacts
+            fuzz-*.log
+
+  # The differential test (CTest's hashtables_fuzz_test) with new seeds, one loop per core, in the configurations that
+  # libFuzzer does not build. A failing seed leaves its input (AMC_FUZZ_SAVE): replay it with 'hashtables_fuzz_test
+  # <file>', or the whole seed with AMC_FUZZ_SEED.
+  differential:
+    name: differential (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: gcc13, os: ubuntu-24.04, standard: 20, flags: "-O1" }
+          # the SSE2 code in 32 bits, as with MSVC Win32
+          - { name: gcc13-m32-sse2, os: ubuntu-24.04, standard: 17, flags: "-O1 -m32 -msse2" }
+          # the portable code, without SIMD
+          - { name: gcc13-m32-scalar, os: ubuntu-24.04, standard: 17, flags: "-O1 -m32 -mno-sse2" }
+          - { name: gcc13-neon, os: ubuntu-24.04-arm, standard: 20, flags: "-O1" }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-13 ${{ contains(matrix.flags, '-m32') && 'g++-13-multilib' || '' }}
+      - name: build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=${{ matrix.standard }} -DCMAKE_CXX_FLAGS="${{ matrix.flags }}" -DAMC_ENABLE_ASAN=ON
+          cmake --build build --target hashtables_fuzz_test --parallel $(nproc)
+      - name: fuzz
+        run: |
+          mkdir -p failures
+          end=$(($(date +%s) + MINUTES * 60))
+          # seeds below 2^31 (a long in 32 bits), 10 000 per worker and run
+          worker() {
+            local i=0 seed
+            while [ $(date +%s) -lt $end ]; do
+              seed=$((GITHUB_RUN_ID % 20000 * 100000 + $1 * 10000 + i))
+              if ! AMC_FUZZ_SEED=$seed AMC_FUZZ_RUNS=4000 AMC_FUZZ_SWEEPS=400 AMC_FUZZ_SAVE=failures/input-$1.bin \
+                  timeout -k 30 1800 build/test/hashtables_fuzz_test > failures/log-$1.txt 2>&1; then
+                mv failures/input-$1.bin failures/seed-$seed.bin
+                mv failures/log-$1.txt failures/seed-$seed.txt
+                echo "::error::seed $seed failed"
+                tail -n 40 failures/seed-$seed.txt
+                echo $i >> passed.txt
+                return 1
+              fi
+              i=$((i + 1))
+            done
+            echo $i >> passed.txt
+          }
+          for w in $(seq 0 $(($(nproc) - 1))); do worker $w & done
+          status=0
+          for pid in $(jobs -p); do wait $pid || status=1; done
+          rm -f failures/input-* failures/log-*
+          echo "${{ matrix.name }}: $(awk '{ s += $1 } END { print s }' passed.txt) seeds of 4 400 inputs passed, $(find failures -name '*.bin' | wc -l) failed" >> $GITHUB_STEP_SUMMARY
+          exit $status
+      - name: upload the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-${{ matrix.name }}
+          path: failures
