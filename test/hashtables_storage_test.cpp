@@ -573,7 +573,9 @@ TEST(HashTableTest, SizeTypeLimit) {
   CheckSetLookups(s);
 
   // the inline elements of a SmallHashSet count in its maximum size, even beyond the one of its index
-  SmallHashSet<uint32_t, 100, std::hash<uint32_t>, std::equal_to<uint32_t>, amc::allocator<uint32_t>, uint8_t> small;
+  using Small8 =
+      SmallHashSet<uint32_t, 100, std::hash<uint32_t>, std::equal_to<uint32_t>, amc::allocator<uint32_t>, uint8_t>;
+  Small8 small;
   EXPECT_EQ(small.max_size(), 100U);
   for (uint32_t i = 0; i < 100; ++i) {
     small.insert(i);
@@ -583,6 +585,49 @@ TEST(HashTableTest, SizeTypeLimit) {
   EXPECT_EQ(small.bucket_count(), 0U);
   EXPECT_LE(small.size(), small.max_size());
   CheckSetLookups(small);
+
+  // sized range constructors with a bucket count and flat-range pre-reservations cap estimates at the index limit, not
+  // the larger inline capacity
+  const std::vector<uint32_t> eightyCopies(80, 7U);
+  const Small8 fromCopies(eightyCopies.begin(), eightyCopies.end(), 12);
+  EXPECT_EQ(fromCopies.size(), 1U);
+  EXPECT_EQ(fromCopies.bucket_count(), 12U);
+  EXPECT_TRUE(fromCopies.contains(7U));
+  CheckSetLookups(fromCopies);
+
+  std::vector<uint32_t> estimatedDupes(300, 0U);
+  for (uint32_t i = 0; i < 9; ++i) {
+    estimatedDupes[i] = i;
+  }
+  const Small8 fromEstimated(estimatedDupes.begin(), estimatedDupes.end(), 12);
+  EXPECT_EQ(fromEstimated.size(), 9U);
+  EXPECT_EQ(fromEstimated.bucket_count(), 12U);
+  for (uint32_t i = 0; i < 9; ++i) {
+    EXPECT_TRUE(fromEstimated.contains(i));
+  }
+  CheckSetLookups(fromEstimated);
+
+  std::vector<uint32_t> eightyDistinct(80);
+  for (uint32_t i = 0; i < 80; ++i) {
+    eightyDistinct[i] = i;
+  }
+  const Small8 inlineDistinct(eightyDistinct.begin(), eightyDistinct.end());
+  EXPECT_EQ(inlineDistinct.size(), 80U);
+  EXPECT_EQ(inlineDistinct.bucket_count(), 0U);
+  EXPECT_THROW((Small8(eightyDistinct.begin(), eightyDistinct.end(), 12)), std::overflow_error);
+
+  struct Mod10Hash {
+    std::size_t operator()(uint32_t v) const noexcept { return std::hash<uint32_t>{}(v % 10U); }
+  };
+  struct Mod10Eq {
+    bool operator()(uint32_t a, uint32_t b) const noexcept { return (a % 10U) == (b % 10U); }
+  };
+  FlatHashSet<uint32_t> flatSource(eightyDistinct.begin(), eightyDistinct.end());
+  SmallHashSet<uint32_t, 100, Mod10Hash, Mod10Eq, amc::allocator<uint32_t>, uint8_t> indexedSmall(12);
+  indexedSmall.insert(flatSource.begin(), flatSource.end());
+  EXPECT_EQ(indexedSmall.size(), 10U);
+  EXPECT_GE(indexedSmall.bucket_count(), 12U);
+  CheckSetLookups(indexedSmall);
 
 #ifdef AMC_NONSTD_FEATURES
   // a merge into a full array of elements which are copied on growth (their move may throw) counts the elements to
