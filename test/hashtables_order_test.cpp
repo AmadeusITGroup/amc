@@ -760,6 +760,28 @@ TEST(HashTableTest, PoursBetweenTablesSharingASalt) {
     EXPECT_EQ(copy.size(), kNbSmall);
   }
 
+  // a destination at the largest index of its size type (8 groups with std::uint8_t), sharing the salt of a source with
+  // more groups: the merge does not rebuild its index at the same size (which would move its elements)
+  {
+    using Narrow = FlatHashMap<std::uint64_t, std::uint64_t, std::hash<std::uint64_t>, Equal,
+                               amc::allocator<std::pair<const std::uint64_t, std::uint64_t>>, std::uint8_t>;
+    Flat src;
+    fill(src, 0, 10);
+    Flat copy(src);
+    Narrow dst;
+    dst.reserve(dst.max_size());
+    ASSERT_EQ(dst.bucket_count(), dst.max_bucket_count());
+    dst.merge(src);  // takes the salt of 'src', which 'copy' shares
+    ASSERT_EQ(TestAccess::SaltOf(dst), TestAccess::SaltOf(copy));
+    copy.reserve(1000);
+    ASSERT_GT(copy.bucket_count(), dst.bucket_count());
+    const std::uint64_t* pMapped = &dst.find(0)->second;
+    dst.merge(copy);  // its elements are all in 'dst' already
+    EXPECT_EQ(&dst.find(0)->second, pMapped);
+    EXPECT_EQ(copy.size(), 10U);
+    EXPECT_EQ(dst.size(), 10U);
+  }
+
   // the elements of a range of iterators of a FlatHashMap (whole, or starting or ending in the middle of a group, from
   // an iteration or a lookup) are counted from the headers of their groups
   Flat src;

@@ -765,7 +765,7 @@ class AMC_EMPTY_BASES HashTable
       if constexpr (kSaltsHash && Source::kSaltsHash && F2 && std::is_same<H2, Hash>::value) {
         // Match group count when sharing a salt with a larger flat source to avoid home-group clustering during growth.
         if (!tookSalt && _salt == source._salt && hasIndex() && source.hasIndex() &&
-            groupCount() < source.groupCount()) {
+            groupCount() < std::min(source.groupCount(), kMaxGroupCount)) {
           regrowIndex(std::min(source.groupCount(), kMaxGroupCount));
         }
       }
@@ -3016,11 +3016,6 @@ class AMC_EMPTY_BASES HashTable
     SlotT* const pSlots = SlotsOf<SlotT>(pGroups, nbGroups);
     const std::size_t mask = nbGroups - 1U;
 
-    _pGroups = pGroups;
-
-    heap().pSlots = pSlots;
-    heap().mask = static_cast<SizeType>(mask);
-
     [[maybe_unused]] const SlotT* pMoved = nullptr;
     const auto moveTo = [&](const SlotT& src, SlotT* pDst) AMC_HASHTABLE_INLINE_LAMBDA {
       if constexpr (hash_details::kAsanAnnotations) {
@@ -3105,11 +3100,11 @@ class AMC_EMPTY_BASES HashTable
       }
     } AMC_CATCH_ALL {
       deallocateIndex(pGroups, nbGroups);
-      _pGroups = pOldGroups;
-      heap().pSlots = pOldSlots;
-      heap().mask = oldMask;
       AMC_RETHROW;
     }
+    _pGroups = pGroups;
+    heap().pSlots = pSlots;
+    heap().mask = static_cast<SizeType>(mask);
     heap().maxSize = MaxSizeFor(nbGroups, _maxLoad);
     if (hadIndex) {
       deallocateIndex(pOldGroups, std::size_t{oldMask} + 1U);
