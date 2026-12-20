@@ -206,7 +206,7 @@ class AMC_EMPTY_BASES HashTable
   template <class InputIt, typename std::enable_if<hash_details::IsInputIterator<InputIt>::value, bool>::type = true>
   HashTable(InputIt first, InputIt last, size_type bucketCount = 0, const Hash& hash = Hash(),
             const KeyEqual& equal = KeyEqual(), const Alloc& alloc = Alloc())
-      : HashTable(bucketCount, hash, equal, alloc) {
+      : HashTable(hash_details::kSizedIterator<InputIt> ? size_type{0} : bucketCount, hash, equal, alloc) {
     if constexpr (hash_details::kSizedIterator<InputIt>) {
       if (bucketCount != 0) {
         constructFromSized(first, last, hash_details::IteratorDistance(first, last), bucketCount);
@@ -244,7 +244,7 @@ class AMC_EMPTY_BASES HashTable
   template <class R>
   HashTable(std::from_range_t, R&& rg, size_type bucketCount = 0, const Hash& hash = Hash(),
             const KeyEqual& equal = KeyEqual(), const Alloc& alloc = Alloc())
-      : HashTable(bucketCount, hash, equal, alloc) {
+      : HashTable(std::ranges::sized_range<R> ? size_type{0} : bucketCount, hash, equal, alloc) {
     if constexpr (std::ranges::sized_range<R>) {
       if (bucketCount != 0) {
         const auto count = std::ranges::distance(rg);
@@ -3380,31 +3380,43 @@ class AMC_EMPTY_BASES HashTable
     }
   }
 
-  /// Fills a new table indexed for a bucket count from a sized range with the estimate of its distinct keys, as without
-  /// the index: room for all the elements would stay allocated when most of them are duplicates. The final shrink of
-  /// the estimate may go below the bucket count, which then rebuilds the index for it.
+  /// Fills a new table without index from a sized range with the estimate of its distinct keys, as insert() does, and
+  /// at least 'bucketCount' buckets: room for all the elements would stay allocated when most of them are duplicates.
   template <class It, class Sentinel, class Count>
   void constructFromSized(It first, [[maybe_unused]] Sentinel last, Count count, size_type bucketCount) {
     if constexpr (PassesPointers<It>()) {
       const auto pFirst = PassedPointer(first, count);
       constructFromSized(pFirst, pFirst + count, count, bucketCount);
     } else {
-      insertEstimating(std::move(first), std::move(last), count);
-      if (bucket_count() < bucketCount) {
-        rehash(bucketCount);
+      insertEstimating(std::move(first), std::move(last), count, bucketCount);
+    }
+  }
+
+  /// Indexes a new table (empty, without index) for 'count' elements and at least 'minBuckets' buckets.
+  void reserveEmpty(size_type count, size_type minBuckets) {
+    const std::size_t nbGroups = GroupCountForBuckets(count, minBuckets, _maxLoad, kMaxGroupCount);
+    if constexpr (kFlat || N > 0) {
+      if (isSmall()) {
+        drawSmallSalt();
       }
+      regrowIndex(nbGroups, count);
+    } else {
+      IndexGuard indexGuard(*this, buildIndex(nbGroups), nbGroups);
+      growStorage(std::max(static_cast<SizeType>(count), NextCapacity(0)));
+      installIndex(indexGuard.release(), nbGroups, false);
     }
   }
 
   /// Inserts a sized/random-access range into an unindexed or new table: reserves directly below kEstimatedRange,
-  /// otherwise probes two slices to estimate distinct keys (EstimatedNewKeys) and shrinks if < 25 % full.
+  /// otherwise probes two slices to estimate distinct keys (EstimatedNewKeys) and shrinks if < 25 % full. With
+  /// 'minBuckets', the table is new and keeps at least that many buckets.
   template <class It, class Sentinel, class Count>
-  void insertEstimating(It first, Sentinel last, Count count) {
+  void insertEstimating(It first, Sentinel last, Count count, size_type minBuckets = 0) {
     AMC_HASHTABLE_CHECKS(const KeptReservation kept(*this));
     std::uintmax_t remaining = static_cast<std::uintmax_t>(count);
     const std::uintmax_t maxSize = static_cast<std::uintmax_t>(max_size());
     if constexpr (N > 0) {
-      for (; isSmall(); ++first, --remaining) {
+      for (; isSmall() && minBuckets == 0; ++first, --remaining) {
         if (first == last) {
           return;
         }
@@ -3432,6 +3444,9 @@ class AMC_EMPTY_BASES HashTable
     std::uintmax_t reserved = 0;
     unsigned int slice = 2;  // 0 and 1 sample duplicate rate; 2 inserts the rest
 
+    if (minBuckets != 0) {
+      reserveEmpty(probed <= maxSize ? static_cast<size_type>(probed) : size_type{0}, minBuckets);
+    }
     if (probed <= maxSize) {
       reserve(static_cast<size_type>(probed));
       reserved = probed;
@@ -3463,7 +3478,7 @@ class AMC_EMPTY_BASES HashTable
       slice = 2;
     }
     if (std::uintmax_t{_size} * 4U < reserved) {
-      shrinkToFit();
+      shrinkToFit(minBuckets);
     }
   }
 
@@ -4870,18 +4885,19 @@ class AMC_EMPTY_BASES HashTable
 
   // Lifetime
 
-  void shrinkToFit() {
+  /// Shrinks to the elements; with 'minBuckets', keeps at least that many buckets (indexed table with elements).
+  void shrinkToFit(size_type minBuckets = 0) {
     AMC_HASHTABLE_CHECKS(const ClampedReservation clamped(*this));
     if constexpr (N > 0) {
-      if (_size <= kInlineCapacity) {
+      if (_size <= kInlineCapacity && minBuckets == 0) {
         enterSmall();
         return;
       }
     }
     if constexpr (kFlat) {
-      rehash(0);
+      rehash(minBuckets);
     } else {
-      const std::size_t nbGroups = GroupCountFor(_size, _maxLoad);
+      const std::size_t nbGroups = GroupCountForBuckets(_size, minBuckets, _maxLoad, kMaxGroupCount);
       if (_size == 0) {
         destroyAndDeallocate();
         resetStorage();
