@@ -1,6 +1,8 @@
 // Tests of the allocators of the hash tables, and of their invalidation checks.
 
+#include <limits>
 #include <new>
+#include <stdexcept>
 #if __has_include(<memory_resource>)
 #include <memory_resource>
 #endif
@@ -147,6 +149,125 @@ TEST(HashTableTest, PolymorphicAllocator) {
   EXPECT_TRUE(s.insert(std::move(setNode)).inserted);
 }
 #endif
+
+namespace {
+/// Arena of the allocator which built each live element of the tables of BuilderArenaAllocator, and the number of
+/// elements destroyed by an allocator of another arena.
+struct ElementArenas {
+  static std::map<const void*, int>& Builders() {
+    static std::map<const void*, int> builders;
+    return builders;
+  }
+  static int& NbMismatches() {
+    static int nbMismatches = 0;
+    return nbMismatches;
+  }
+};
+
+/// Allocator of an arena, propagated by swaps, whose construct and destroy record the arena building each element (see
+/// ElementArenas): allocators of different arenas are unequal.
+template <class T>
+struct BuilderArenaAllocator {
+  using value_type = T;
+  using propagate_on_container_swap = std::true_type;
+
+  explicit BuilderArenaAllocator(int a = 0) noexcept : arena(a) {}
+  template <class U>
+  BuilderArenaAllocator(const BuilderArenaAllocator<U>& o) noexcept  // NOLINT(google-explicit-constructor)
+      : arena(o.arena) {}
+
+  T* allocate(std::size_t n) { return std::allocator<T>().allocate(n); }
+  void deallocate(T* p, std::size_t n) noexcept { std::allocator<T>().deallocate(p, n); }
+
+  template <class U, class... Args>
+  void construct(U* p, Args&&... args) {
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+    ElementArenas::Builders()[p] = arena;
+  }
+
+  template <class U>
+  void destroy(U* p) noexcept {
+    std::map<const void*, int>& builders = ElementArenas::Builders();
+    const auto it = builders.find(p);
+    if (it == builders.end() || it->second != arena) {
+      ++ElementArenas::NbMismatches();
+    }
+    if (it != builders.end()) {
+      builders.erase(it);
+    }
+    p->~U();
+  }
+
+  template <class U>
+  bool operator==(const BuilderArenaAllocator<U>& o) const noexcept {
+    return arena == o.arena;
+  }
+  template <class U>
+  bool operator!=(const BuilderArenaAllocator<U>& o) const noexcept {
+    return arena != o.arena;
+  }
+
+  int arena;
+};
+}  // namespace
+
+// A swap of SmallHashMaps whose allocators propagate on swap, and whose elements move one by one (they are not
+// trivially relocatable), destroys each element with the allocator which built it, also when copying an element throws
+// (their moves may throw): both tables are then emptied.
+TEST(HashTableTest, SwapDestroysWithTheBuildingAllocators) {
+  using Alloc = BuilderArenaAllocator<std::pair<const int, ThrowingMoveType>>;
+  using MapType = SmallHashMap<int, ThrowingMoveType, 4, std::hash<int>, std::equal_to<int>, Alloc>;
+  const auto fill = [](MapType& m, int first, int nb) {
+    for (int i = 0; i < nb; ++i) {
+      m.try_emplace(first + i, first + i);
+    }
+  };
+  // sizes of the two tables: 3 and 2 elements are inline, 20 and 30 are not
+  const std::pair<int, int> sizes[] = {{3, 2}, {3, 20}, {20, 2}, {20, 30}};
+  for (const auto& [nbA, nbB] : sizes) {
+    for (int nbCopies = 0;; ++nbCopies) {
+      SCOPED_TRACE(::testing::Message() << nbA << " and " << nbB << " elements, " << nbCopies << " copies");
+      ASSERT_LT(nbCopies, 20);
+      // on the heap, for the annotations of their inline storages (see AsanAnnotationsOfFailures)
+      const auto pA = std::make_unique<MapType>(0, std::hash<int>(), std::equal_to<int>(), Alloc(1));
+      const auto pB = std::make_unique<MapType>(0, std::hash<int>(), std::equal_to<int>(), Alloc(2));
+      MapType& a = *pA;
+      MapType& b = *pB;
+      fill(a, 0, nbA);
+      fill(b, 100, nbB);
+      ThrowingMoveType::NbCopiesBeforeThrow() = nbCopies;
+      bool failed = false;
+      try {
+        a.swap(b);
+      } catch (const CopyException&) {
+        failed = true;
+      }
+      ThrowingMoveType::NbCopiesBeforeThrow() = -1;
+      EXPECT_EQ(ElementArenas::NbMismatches(), 0);
+      if (failed) {
+        EXPECT_TRUE(a.empty());
+        EXPECT_TRUE(b.empty());
+        continue;
+      }
+      EXPECT_EQ(a.get_allocator().arena, 2);
+      EXPECT_EQ(b.get_allocator().arena, 1);
+      ASSERT_EQ(a.size(), static_cast<std::size_t>(nbB));
+      ASSERT_EQ(b.size(), static_cast<std::size_t>(nbA));
+      for (int i = 0; i < nbB; ++i) {
+        EXPECT_EQ(static_cast<int32_t>(a.at(100 + i)), 100 + i);
+      }
+      for (int i = 0; i < nbA; ++i) {
+        EXPECT_EQ(static_cast<int32_t>(b.at(i)), i);
+      }
+      CheckLookups(a);
+      CheckLookups(b);
+      break;
+    }
+  }
+  EXPECT_EQ(ElementArenas::NbMismatches(), 0);
+  EXPECT_TRUE(ElementArenas::Builders().empty());
+  EXPECT_EQ(ThrowingMoveType::NbLive(), 0);
+}
 
 // Invalidation checks: with AddressSanitizer, the insertions move the storage, so that the references, pointers and
 // iterators kept across them are reported (see HashTable::movesForChecks)
@@ -357,6 +478,13 @@ void CheckReservedRoom() {
   EXPECT_EQ(AddressOf(t, 0), first);
   t.reserve(10);  // the largest reservation is kept
   EXPECT_EQ(hash_details::TestAccess::Reserved(t), 20U);
+  // a reservation which throws reserves nothing, also in a table of one element (inline in a SmallHashMap)
+  EXPECT_THROW(t.reserve(std::numeric_limits<typename C::size_type>::max()), std::overflow_error);
+  EXPECT_EQ(hash_details::TestAccess::Reserved(t), 20U);
+  C failed;
+  InsertWith(failed, 0, 0);
+  EXPECT_THROW(failed.reserve(std::numeric_limits<typename C::size_type>::max()), std::overflow_error);
+  EXPECT_EQ(hash_details::TestAccess::Reserved(failed), 0U);
 
   C copy(t);
   EXPECT_EQ(hash_details::TestAccess::Reserved(copy), 20U);

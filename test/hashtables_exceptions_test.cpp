@@ -1042,7 +1042,7 @@ TEST(HashTableTest, FailedSwapOfThePredicates) {
 // A swap of a SmallHashMap whose elements are inline with one whose elements are not, whose copy of the inline
 // elements throws (their move may throw): both are emptied without looking up their elements with the exchanged hash
 // functions, and the heap storage is deallocated by an allocator of the arena it comes from (the allocators propagate
-// on swap, and were exchanged first).
+// on swap, and are exchanged once the inline elements are aside).
 TEST(HashTableTest, FailedSwapOfInlineElements) {
   const hash_details::TestAccess::ChecksMoves noMoves(hash_details::TestAccess::Moves::kNever);
   using Alloc = PropagatingArenaAllocator<std::pair<const int, ThrowingMoveType>>;
@@ -1050,7 +1050,7 @@ TEST(HashTableTest, FailedSwapOfInlineElements) {
   const auto nbMismatches = ArenaAllocator::NbArenaMismatches();
   const auto nbLiveAllocations = ArenaAllocator::NbLiveAllocations();
   // the copies of the inline elements into a table aside (0 to 2), then from it into the inline storage of the other
-  // table, once the heap storage changed hands (3 to 5)
+  // table, once the allocators and the heap storage changed hands (3 to 5)
   for (int nbCopies = 0; nbCopies < 6; ++nbCopies) {
     // on the heap, for the annotations of their inline storages (see AsanAnnotationsOfFailures)
     const auto pSmall = std::make_unique<MapType>(0, SeededHash(1), std::equal_to<int>(), Alloc(ArenaAllocator(1)));
