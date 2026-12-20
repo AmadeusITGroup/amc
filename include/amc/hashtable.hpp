@@ -417,13 +417,7 @@ class AMC_EMPTY_BASES HashTable
   [[nodiscard]] bool empty() const noexcept { return _size == 0; }
   [[nodiscard]] size_type size() const noexcept { return _size; }
 
-  [[nodiscard]] size_type max_size() const noexcept {
-    std::uintmax_t maxSize = MaxSizeFor(kMaxGroupCount, _maxLoad);
-    if constexpr (!kFlat) {
-      maxSize = std::min(maxSize, static_cast<std::uintmax_t>(kMaxPositions));
-    }
-    return static_cast<size_type>(std::max(maxSize, static_cast<std::uintmax_t>(kInlineCapacity)));
-  }
+  [[nodiscard]] size_type max_size() const noexcept { return std::max(indexedMaxSize(), kInlineCapacity); }
 
   // Modifiers
 
@@ -1334,6 +1328,15 @@ class AMC_EMPTY_BASES HashTable
   }
 
   std::size_t groupCount() const noexcept { return std::size_t{heap().mask} + 1U; }
+
+  /// Maximum element count of an indexed table (smaller than max_size() when kInlineCapacity exceeds it).
+  size_type indexedMaxSize() const noexcept {
+    size_type maxSize = MaxSizeFor(kMaxGroupCount, _maxLoad);
+    if constexpr (!kFlat) {
+      maxSize = std::min(maxSize, kMaxPositions);
+    }
+    return maxSize;
+  }
 
   SlotT* elems() const noexcept {
     if constexpr (N > 0) {
@@ -3329,7 +3332,7 @@ class AMC_EMPTY_BASES HashTable
   template <class Count>
   void reserveFor(Count count) {
     AMC_HASHTABLE_CHECKS(const KeptReservation kept(*this));
-    if (count > 0 && static_cast<std::uintmax_t>(count) <= static_cast<std::uintmax_t>(max_size())) {
+    if (count > 0 && static_cast<std::uintmax_t>(count) <= static_cast<std::uintmax_t>(indexedMaxSize())) {
       reserve(static_cast<size_type>(count));
     }
   }
@@ -3414,7 +3417,7 @@ class AMC_EMPTY_BASES HashTable
   void insertEstimating(It first, Sentinel last, Count count, size_type minBuckets = 0) {
     AMC_HASHTABLE_CHECKS(const KeptReservation kept(*this));
     std::uintmax_t remaining = static_cast<std::uintmax_t>(count);
-    const std::uintmax_t maxSize = static_cast<std::uintmax_t>(max_size());
+    const std::uintmax_t maxSize = static_cast<std::uintmax_t>(indexedMaxSize());
     if constexpr (N > 0) {
       for (; isSmall() && minBuckets == 0; ++first, --remaining) {
         if (first == last) {
