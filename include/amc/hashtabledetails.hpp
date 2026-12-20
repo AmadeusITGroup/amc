@@ -356,6 +356,18 @@ inline std::size_t FirstLaneIndex(LaneMask lanes) noexcept {
 /// First slot index in a non-empty lane mask.
 inline unsigned int FirstLane(LaneMask lanes) noexcept { return static_cast<unsigned int>(FirstLaneIndex(lanes)); }
 
+/// 'lanes' without its first lane.
+inline LaneMask WithoutFirstLane(LaneMask lanes) noexcept {
+#if defined(__BMI__) && (defined(__x86_64__) || defined(__i386__)) && defined(__GNUC__) && !defined(AMC_HASHTABLE_ASAN)
+  // Zen 5's blsr depends on its destination register, as tzcnt (FirstLaneIndex): zero it first.
+  LaneMask after;
+  __asm__("xor{l} %k0, %k0\n\tblsr{l} {%1, %k0|%k0, %1}" : "=&r"(after) : "r"(lanes) : "cc");
+  return after;
+#else
+  return lanes & (lanes - 1U);
+#endif
+}
+
 /// Lane mask for [first, first + count), with first + count <= 12.
 inline LaneMask LanesMask(unsigned int first, unsigned int count) noexcept {
   const LaneMask lanes = kLaneStride == 1 ? ~LaneMask{0} : static_cast<LaneMask>(0x1111111111111111ULL);
@@ -959,7 +971,7 @@ class HashIterator : private IteratorLanes<kFlat> {
     if constexpr (kFlat) {
       // Fast path: advance by the distance to the next cached lane if it is still occupied.
       const LaneMask lanes = this->_lanes;
-      const LaneMask after = lanes & (lanes - 1U);
+      const LaneMask after = WithoutFirstLane(lanes);
 
       if (AMC_LIKELY(after != 0)) {
         const unsigned int distance = FirstLane(after) - FirstLane(lanes);
