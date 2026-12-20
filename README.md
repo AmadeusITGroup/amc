@@ -209,7 +209,7 @@ cmake --build build-fuzz --target hashtables_fuzz
 mkdir -p corpus && build-fuzz/test/hashtables_fuzz -workers=8 -jobs=8 -max_total_time=600 -max_len=4096 -len_control=0 corpus
 ```
 
-It is compiled with `-O1` and the assertions of the headers, whatever the build type. A failing input is written to a `crash-*` file: `hashtables_fuzz crash-*` replays it, with `AMC_FUZZ_TRACE=1` to print the operations. With `AMC_FUZZ_SWEEP=1`, each operation of each input fails at each of its calls in turn: `AMC_FUZZ_SWEEP=1 hashtables_fuzz -runs=0 corpus` replays a corpus this way.
+It is compiled with `-O1` and the assertions of the headers, whatever the build type. Both executables lower the thresholds from which the hash tables hash keys ahead of their accesses (`AMC_HASHTABLE_TEST_THRESHOLDS`, for tests only), so that their tables of a few hundred elements take these paths too. A failing input is written to a `crash-*` file: `hashtables_fuzz crash-*` replays it, with `AMC_FUZZ_TRACE=1` to print the operations. With `AMC_FUZZ_SWEEP=1`, each operation of each input fails at each of its calls in turn: `AMC_FUZZ_SWEEP=1 hashtables_fuzz -runs=0 corpus` replays a corpus this way.
 
 The workflow `fuzz.yml` fuzzes the hash tables twice a week, and for 10 minutes on the pull requests changing them: libFuzzer on corpora kept in the Actions cache, and `hashtables_fuzz_test` with new seeds with GCC, in 32 bits with and without SSE2 and on aarch64. A failing run keeps the failing inputs as artifacts.
 

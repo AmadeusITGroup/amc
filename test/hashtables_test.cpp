@@ -1659,7 +1659,7 @@ TYPED_TEST(HashSetTest, EraseIfAndRange) {
 
 namespace {
 /// String literals: arrays, which convert to the pointer keys of the tables below.
-constexpr char kWords[][4] = {"abc", "def", "ghi", "jkl", "mno"};
+constexpr char kWords[][4]{"abc", "def", "ghi", "jkl", "mno"};
 
 /// Inserts the words into 's', a set of pointers, by emplace and by the insertion of a range of arrays.
 template <class SetType>

@@ -214,7 +214,7 @@ TYPED_TEST(VectorTest, Main) {
   EXPECT_EQ(s, VectorType(s));
 
   {
-    const Type kNewEls[] = {18, 4, 3, 6, 4};
+    const Type kNewEls[]{18, 4, 3, 6, 4};
     s.insert(s.end(), kNewEls, kNewEls + 5);
     ChecksAgainstTab(s, {3, 8, 15, 8, 18, 4, 3, 6, 4});
 
@@ -438,7 +438,7 @@ TYPED_TEST(VectorTest, InsertEmptyRange) {
   using VectorType = TypeParam;
   using Type = typename VectorType::value_type;
   VectorType v{1, 2, 3};
-  const Type kElems[] = {4};
+  const Type kElems[]{4};
   for (int pos = 0; pos <= 3; ++pos) {
     typename VectorType::iterator it = v.insert(v.begin() + pos, std::begin(kElems), std::begin(kElems));
     EXPECT_EQ(it, v.begin() + pos);
@@ -745,10 +745,10 @@ TEST(VectorTest, CustomOperations) {
   EXPECT_EQ(v.insert(v.begin() + 2, {18, 18, 18}), v.begin() + 2);
   {
     ChecksAgainstTab(v, {2, 2, 18, 18, 18, 2});
-    const int kTab[] = {2, 2, 18, 17, 18, 2};
+    const int kTab[]{2, 2, 18, 17, 18, 2};
     EXPECT_EQ(v.insert(v.begin() + 4, kTab + 1, kTab + 4), v.begin() + 4);
     ChecksAgainstTab(v, {2, 2, 18, 18, 2, 18, 17, 18, 2});
-    const int kTab2[] = {2, 18, 18, 2, 18, 17, 18};
+    const int kTab2[]{2, 18, 18, 2, 18, 17, 18};
     EXPECT_THROW(v.insert(v.begin(), kTab2, kTab2 + 7), std::out_of_range);
     v.erase(v.begin() + 1, v.begin() + 2);
     v.insert(v.begin(), kTab2 + 2, kTab2 + 4);
@@ -1447,7 +1447,7 @@ TEST(VectorTest, TrickyEmplace) {
   VectorType::const_iterator it = v.begin() + 1;
   v.emplace(v.begin() + 1, it);
 
-  const ComplexTriviallyRelocatableType expectedRes[] = {
+  const ComplexTriviallyRelocatableType expectedRes[]{
       ComplexTriviallyRelocatableType(3), ComplexTriviallyRelocatableType(2), ComplexTriviallyRelocatableType(2)};
 
   EXPECT_EQ(v.size(), sizeof(expectedRes) / sizeof(expectedRes[0]));
@@ -1465,11 +1465,11 @@ TEST(VectorTest, TrickyPushBack) {
   --v.front()._i;
   v.push_back(v.front());
   --v.front()._i;
-  const SimpleNonTriviallyCopyableType expectedRes[] = {38, 42, 41, 40, 39};
+  const SimpleNonTriviallyCopyableType expectedRes[]{38, 42, 41, 40, 39};
   EXPECT_EQ(v.size(), sizeof(expectedRes) / sizeof(expectedRes[0]));
   EXPECT_TRUE(std::equal(v.begin(), v.end(), expectedRes));
   v.insert(v.begin() + 2, 3U, v.front());
-  const SimpleNonTriviallyCopyableType expectedRes2[] = {38, 42, 38, 38, 38, 41, 40, 39};
+  const SimpleNonTriviallyCopyableType expectedRes2[]{38, 42, 38, 38, 38, 41, 40, 39};
   EXPECT_EQ(v.size(), sizeof(expectedRes2) / sizeof(expectedRes2[0]));
   EXPECT_TRUE(std::equal(v.begin(), v.end(), expectedRes2));
 }
@@ -1495,7 +1495,7 @@ TYPED_TEST(VectorTest, InsertSelfReferenceAfterPosition) {
     typename VectorType::iterator p = vec.insert(vec.begin() + 2, vec[4]);
     EXPECT_EQ(*p, Type(5));
     EXPECT_EQ(static_cast<uint32_t>(vec.size()), 7U);
-    const Type kExpected[] = {Type(1), Type(2), Type(5), Type(3), Type(4), Type(5), Type(6)};
+    const Type kExpected[]{Type(1), Type(2), Type(5), Type(3), Type(4), Type(5), Type(6)};
     EXPECT_TRUE(std::equal(vec.begin(), vec.end(), kExpected));
   }
 }
@@ -1520,7 +1520,7 @@ TYPED_TEST(VectorTest, InsertCountSelfReferenceAfterPosition) {
     typename VectorType::iterator p = vec.insert(vec.begin() + 1, static_cast<SzType>(3), vec[4]);
     EXPECT_EQ(*p, Type(5));
     EXPECT_EQ(static_cast<uint32_t>(vec.size()), 9U);
-    const Type kExpected[] = {Type(1), Type(5), Type(5), Type(5), Type(2), Type(3), Type(4), Type(5), Type(6)};
+    const Type kExpected[]{Type(1), Type(5), Type(5), Type(5), Type(2), Type(3), Type(4), Type(5), Type(6)};
     EXPECT_TRUE(std::equal(vec.begin(), vec.end(), kExpected));
   }
 }
@@ -1602,7 +1602,7 @@ TYPED_TEST(VectorTest, EmplaceSelfReference) {
     // Emplace back a copy of element #3 (value 5)
     EXPECT_EQ(vec.emplace_back(vec[3]), Type(5));
     EXPECT_EQ(static_cast<uint32_t>(vec.size()), 10U);
-    const Type kExpected[] = {Type(1), Type(2), Type(2), Type(5), Type(3), Type(4), Type(5), Type(6), Type(1), Type(5)};
+    const Type kExpected[]{Type(1), Type(2), Type(2), Type(5), Type(3), Type(4), Type(5), Type(6), Type(1), Type(5)};
     EXPECT_TRUE(std::equal(vec.begin(), vec.end(), kExpected));
   }
 }
@@ -1614,7 +1614,7 @@ void CheckEmplaceFromPointerToShiftedElement() {
   VectorType vec{3, 2, 1};
   vec.reserve(4U);                               // no reallocation will happen during emplace
   vec.emplace(vec.begin() + 1, vec.data() + 2);  // Type(const Type *) copies the pointed element
-  const Type kExpected[] = {Type(3), Type(1), Type(2), Type(1)};
+  const Type kExpected[]{Type(3), Type(1), Type(2), Type(1)};
   EXPECT_EQ(static_cast<uint32_t>(vec.size()), 4U);
   EXPECT_TRUE(std::equal(vec.begin(), vec.end(), kExpected));
 }
@@ -1749,7 +1749,7 @@ template <class VectorType>
 void CheckEmplaceGrowthThrowsKeepsElements() {
   using Type = typename VectorType::value_type;
   using SzType = typename VectorType::size_type;
-  const Type values[] = {7, 8, 9};
+  const Type values[]{7, 8, 9};
   for (int method = 0; method < 4; ++method) {
     for (uint32_t nbElems : {0U, 2U, 5U}) {
       for (uint32_t pos = method == 0 ? nbElems : 0U; pos <= nbElems; ++pos) {
@@ -2406,7 +2406,7 @@ void PushBackRvalueSelfReferenceGrowImpl() {
   vec.push_back(std::move(vec.front()));
   EXPECT_EQ(static_cast<uint32_t>(vec.size()), 6U);
   EXPECT_EQ(vec.back(), frontValue);  // the front's value is preserved at the back despite the reallocation
-  const Type kMiddle[] = {Type(2), Type(3), Type(4), Type(5)};
+  const Type kMiddle[]{Type(2), Type(3), Type(4), Type(5)};
   EXPECT_TRUE(std::equal(vec.begin() + 1, vec.end() - 1, kMiddle));
 }
 
@@ -2425,7 +2425,7 @@ void CheckGrowBeyondMaxSizeThrows() {
   using SizeType = typename IntVector::size_type;
   const SizeType maxSize = IntVector().max_size();
   IntVector v(static_cast<SizeType>(maxSize - 5U));
-  const int kTab[] = {1, 2, 3, 4, 5, 6};
+  const int kTab[]{1, 2, 3, 4, 5, 6};
   EXPECT_THROW(v.insert(v.begin() + 1, kTab, kTab + 6), ExceptionType);
   EXPECT_EQ(v.size(), static_cast<SizeType>(maxSize - 5U));
   // an assignment beyond the capacity throws before destroying the elements
@@ -2487,7 +2487,7 @@ static_assert(std::is_same<vec::SmallestSizeType<4294967296U>::type, uint64_t>::
 
 // IsInRange tells whether a pointer designates one of the elements of a range, its end excluded
 TEST(VectorTest, IsInRange) {
-  const int tab[5] = {0, 1, 2, 3, 4};
+  const int tab[]{0, 1, 2, 3, 4};
   const int other = 5;
   EXPECT_FALSE(vec::IsInRange(tab, tab + 1, 3U));
   EXPECT_TRUE(vec::IsInRange(tab + 1, tab + 1, 3U));
@@ -2586,7 +2586,7 @@ TEST(VectorTest, AssignBeyondCapacity) {
 // the bytes fitting in the new block, when growing as well as when shrinking. A null pointer is allocated.
 TEST(VectorTest, SimpleAllocatorReallocate) {
   constexpr std::size_t kMaxCopiedSize = SimpleAllocator::kMaxCopiedSize;
-  const unsigned char kBytes[] = {1, 2, 3, 4, 5, 6, 7, 8};
+  const unsigned char kBytes[]{1, 2, 3, 4, 5, 6, 7, 8};
   SimpleAllocator alloc;
   std::size_t size = sizeof(kBytes);
   auto* p = static_cast<unsigned char*>(alloc.reallocate(nullptr, 0, size));

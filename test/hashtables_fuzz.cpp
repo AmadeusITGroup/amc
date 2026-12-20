@@ -67,6 +67,9 @@ const char* gChecked = "";
 /// the keys of the elements may then view released memory, as with the standard containers (see NoCallsIn).
 const char* gNoCallsIn = nullptr;
 
+/// Whether gNoCallsIn only forbids the calls of the hash function (see NoCallsIn::kHashOnly).
+bool gHashCallsOnly = false;
+
 [[noreturn]] void CheckFailed(const char* expr, int line);
 
 #define AMC_FUZZ_CHECK(cond)        \
@@ -118,12 +121,18 @@ void CheckFailed(const char* expr, int line) {
 }
 
 /// Sets gNoCallsIn to 'operation' for its scope if 'forbidden' (and no enclosing operation set it): clear() (see
-/// docs/compatibility.md), swap, the moves which take the storage, the destruction.
+/// docs/compatibility.md), swap, the moves which take the storage, the destruction, the copies which keep the positions
+/// of the elements, the rebuilds of an index from stored hashes. With kHashOnly, the key equality predicate may be
+/// called (operator== reusing stored hashes).
 class NoCallsIn {
  public:
-  explicit NoCallsIn(const char* operation, bool forbidden = true) noexcept : _old(gNoCallsIn) {
+  static constexpr bool kHashOnly = true;
+
+  explicit NoCallsIn(const char* operation, bool forbidden = true, bool hashOnly = false) noexcept
+      : _old(gNoCallsIn), _oldHashOnly(gHashCallsOnly) {
     if (forbidden && _old == nullptr) {
       gNoCallsIn = operation;
+      gHashCallsOnly = hashOnly;
     }
   }
 
@@ -132,10 +141,14 @@ class NoCallsIn {
   NoCallsIn& operator=(const NoCallsIn&) = delete;
   NoCallsIn& operator=(NoCallsIn&&) noexcept = delete;
 
-  ~NoCallsIn() { gNoCallsIn = _old; }
+  ~NoCallsIn() {
+    gNoCallsIn = _old;
+    gHashCallsOnly = _oldHashOnly;
+  }
 
  private:
   const char* _old;
+  bool _oldHashOnly;
 };
 
 /// Element (key or mapped value) owning its integer on the heap, like a string: copies allocate, moves steal (-1 for a
@@ -205,6 +218,20 @@ using RelocatableMayThrowMove = Instr<false, true>;
 static_assert(!is_trivially_relocatable<MayThrowMove>::value, "");
 static_assert(is_trivially_relocatable<Relocatable>::value, "");
 
+/// Element which can only be moved, and whose moves may throw: the tables can then neither copy it when they grow nor
+/// move it without exception, and a failed move empties them (see docs/compatibility.md).
+class MoveOnly : public MayThrowMove {
+ public:
+  MoveOnly(int i = 0) : MayThrowMove(i) {}  // implicit: elements are built from integers
+  MoveOnly(const MoveOnly&) = delete;
+  MoveOnly(MoveOnly&&) = default;
+  MoveOnly& operator=(const MoveOnly&) = delete;
+  MoveOnly& operator=(MoveOnly&&) = default;
+  ~MoveOnly() = default;
+};
+
+static_assert(!std::is_copy_constructible<MoveOnly>::value && !std::is_nothrow_move_constructible<MoveOnly>::value, "");
+
 /// Key viewing an integer which it does not own (one of a static array), like a std::string_view viewing characters:
 /// trivially copyable and of the size of a pointer, so the tables do not store its hash.
 class ViewKey {
@@ -213,7 +240,7 @@ class ViewKey {
 
   int get() const { return *_p; }
 
-  friend bool operator==(ViewKey lhs, ViewKey rhs) { return lhs.get() == rhs.get(); }
+  bool operator==(ViewKey rhs) const { return get() == rhs.get(); }
 
  private:
   static const int* Target(int i) {
@@ -308,14 +335,14 @@ struct FuzzHash : std::conditional<kKind == HashKind::kCrowded, UsedAsIsHash, Mi
 };
 
 /// Transparent key equality of the keys of the tests and of their integers, calling MaybeFail if 'kThrows'. Never
-/// called while gNoCallsIn is set.
+/// called while gNoCallsIn is set, unless for the hash function only.
 template <bool kThrows>
 struct FuzzEqual {
   using is_transparent = void;
 
   template <class A, class B>
   bool operator()(const A& lhs, const B& rhs) const noexcept(!kThrows) {
-    AMC_FUZZ_CHECK(gNoCallsIn == nullptr);
+    AMC_FUZZ_CHECK(gNoCallsIn == nullptr || gHashCallsOnly);
     if constexpr (kThrows) {
       MaybeFail();
     }
@@ -491,9 +518,26 @@ constexpr bool kFlat = TableInfo<C>::kFlat;
 template <class C>
 constexpr bool kTransparent = TableInfo<C>::kTransparent;
 
+/// Whether the elements of a 'C' can neither be copied nor moved without exception (see MoveOnly): a failed move may
+/// then empty the table, and the operations which may move them only give the basic guarantee.
+template <class C>
+constexpr bool kMovesMayEmpty = !std::is_copy_constructible<typename C::value_type>::value &&
+                                !std::is_nothrow_move_constructible<typename C::value_type>::value;
+
 template <class C>
 typename C::size_type SizeOf(int n) {
   return static_cast<typename C::size_type>(n);
+}
+
+/// 'x' as a const lvalue, or as an rvalue if it cannot be copied (see MoveOnly): the insertions of a copy then insert a
+/// moved element.
+template <class T>
+decltype(auto) CopiedOrMoved(T& x) {
+  if constexpr (std::is_copy_constructible<T>::value) {
+    return std::as_const(x);
+  } else {
+    return std::move(x);
+  }
 }
 
 template <class C>
@@ -597,6 +641,29 @@ struct Tracked {
       copy.Compact();
     }
     return copy;
+  }
+
+  /// Whether a copy of this table may call its hash function (see docs/compatibility.md): the copy of a HashMap or
+  /// HashSet whose holes are more than half of its positions leaves them out, and indexes its elements again unless
+  /// their hashes are stored or they then fit inline. True if the positions are unknown.
+  bool copyMayHash() const {
+    if constexpr (kFlat<C> || hash_details::TestAccess::StoresHashes<C>()) {
+      return false;
+    } else {
+      return !orderKnown ||
+             (t.bucket_count() != 0 && 2U * order.Size() < order.NbPositions() && t.size() > C::kInlineCapacity);
+    }
+  }
+
+  /// Whether rehash, reserve, shrink_to_fit and max_load_factor call neither the hash function nor the key equality
+  /// predicate: a HashMap or HashSet stores the hashes of its elements (once they leave the inline storage) so that its
+  /// index grows without hashing them again (see docs/hashtables.md).
+  bool rebuildsFromStoredHashes() const {
+    if constexpr (!kFlat<C> && hash_details::TestAccess::StoresHashes<C>()) {
+      return t.bucket_count() != 0 || t.empty();
+    } else {
+      return false;
+    }
   }
 
   C t;
@@ -769,12 +836,13 @@ enum class Op : unsigned {
   kCount
 };
 
-const char* const kOpNames[] = {
+const char* const kOpNames[]{
     "insert",      "insert",      "insert",   "insert",     "insert",        "insert",      "erase",
     "erase",       "erase",       "eraseIt",  "eraseRange", "eraseIf",       "lookup",      "lookup",
     "extract",     "insertNode",  "clear",    "rehash",     "reserve",       "shrinkToFit", "maxLoadFactor",
     "copy",        "copyAssign",  "move",     "moveAssign", "moveWithAlloc", "swap",        "merge",
-    "insertRange", "insertTable", "initList", "construct",  "equality",      "other",       "other"};
+    "insertRange", "insertTable", "initList", "construct",  "equality",      "other",       "other",
+};
 
 static_assert(sizeof(kOpNames) / sizeof(kOpNames[0]) == static_cast<std::size_t>(Op::kCount), "");
 
@@ -795,6 +863,10 @@ class Fuzzer {
   /// Whether the move assignments and the swaps take the allocator of the other table (see FuzzPropagatingAllocator).
   static constexpr bool kMovePropagates = std::allocator_traits<Alloc>::propagate_on_container_move_assignment::value;
   static constexpr bool kSwapPropagates = std::allocator_traits<Alloc>::propagate_on_container_swap::value;
+
+  /// Whether the elements can be copied: otherwise (see MoveOnly) the tables are neither copied nor given copies of
+  /// elements (initializer lists, iterators of the other tables), and the insertions of a copy move their argument.
+  static constexpr bool kCopies = std::is_copy_constructible<V>::value;
 
   static_assert(std::is_same<Alloc, typename S::allocator_type>::value, "the sibling merges with the table");
 
@@ -853,8 +925,8 @@ class Fuzzer {
         gSweep->fired = _failed;
       }
       ++opIndex;
-      // all the operations on small tables, the others less often (the checks are linear)
-      if (_failed || ++_nbSteps % 16U == 0 || _a.t.size() + _b.t.size() + _s.t.size() <= 256U) {
+      // all the operations on small tables, the others less often (the checks walk the elements and the capacity)
+      if (_failed || ++_nbSteps % 16U == 0 || CheckedSize(_a.t) + CheckedSize(_b.t) + CheckedSize(_s.t) <= 1024U) {
         checkAll();
       }
       if (inPlace && !kFlat<C> && !_a.orderKnown) {
@@ -868,7 +940,7 @@ class Fuzzer {
   /// Largest key of a run: tables of a few elements (in and out of the inline storage of the small tables) up to a
   /// few thousand ones.
   static int MaxKeyOf(unsigned b) {
-    static constexpr int kMaxKeys[] = {3, 15, 63, 255, 255, 1023, 4095, 15};
+    static constexpr int kMaxKeys[]{3, 15, 63, 255, 255, 1023, 4095, 15};
     return kMaxKeys[b % 8U];
   }
 
@@ -951,8 +1023,47 @@ class Fuzzer {
     AMC_FUZZ_CHECK(layout.has_value() && Layout<X>(t) == *layout);
   }
 
+  /// After a failed operation on 'x': whether the failed move of an element which can neither be copied nor moved
+  /// without exception emptied it (see docs/compatibility.md and MoveOnly), the model then following.
+  template <class X>
+  static bool EmptiedByFailedMove(Tracked<X>& x) {
+    if constexpr (kMovesMayEmpty<X>) {
+      if (x.t.empty() && !x.m.empty()) {
+        x.clear();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// After a failed operation of strong guarantee which may move the elements of 'x' (growth): unchanged. Unless its
+  /// elements can neither be copied nor moved without exception (the operation then only gives the basic guarantee):
+  /// the same elements, maybe moved elsewhere, or none if a failed move emptied it.
+  template <class X>
+  static void CheckUnchangedOrEmptied([[maybe_unused]] const std::optional<Layout<X>>& layout, Tracked<X>& x) {
+    if constexpr (kMovesMayEmpty<X>) {
+      EmptiedByFailedMove(x);
+    } else {
+      CheckUnchanged(layout, x.t);
+    }
+  }
+
+  /// The mapped value of an element (of a table or a node) which can neither be copied nor moved without exception,
+  /// expected 'v' and found 'actual', after a failed operation moving it: unchanged, or moved from (-1), the operation
+  /// having built the new element aside (from its moved mapped value) before failing to put it in place.
+  static int MappedAfterFailedMove(int v, int actual) {
+    AMC_FUZZ_CHECK(actual == v || actual == -1);
+    return actual;
+  }
+
   /// No failure for the rest of the operation (once its result leaves the table: moves of node handles...).
   static void Disarm() { gCountdown = -1; }
+
+  /// The elements and the buckets of 't': Check walks both (see TestAccess::AnnotationsMatch and CountersMatch).
+  template <class X>
+  static std::size_t CheckedSize(const X& t) {
+    return static_cast<std::size_t>(t.size()) + static_cast<std::size_t>(t.bucket_count());
+  }
 
   void checkAll() {
     gChecked = "table a";
@@ -1012,7 +1123,7 @@ class Fuzzer {
       case Op::kClear:
         if (_in.range(0, 3) == 0) {
           {
-            const NoCallsIn noCalls("clear()");
+            const NoCallsIn noCallsIn("clear()");
             _a.t.clear();
           }
           _a.clear();
@@ -1031,10 +1142,14 @@ class Fuzzer {
         maxLoadFactor(_a);
         return true;
       case Op::kCopy:
-        copy();
+        if constexpr (kCopies) {
+          copy();
+        }
         return true;
       case Op::kCopyAssign:
-        copyAssign();
+        if constexpr (kCopies) {
+          copyAssign();
+        }
         return false;
       case Op::kMove:
         move();
@@ -1054,10 +1169,16 @@ class Fuzzer {
         insertRange(_a);
         return true;
       case Op::kInsertTable:
-        insertTable();
+        if constexpr (kCopies) {
+          insertTable();
+        }
         return true;
       case Op::kInitializerList:
-        return initializerList();
+        if constexpr (kCopies) {
+          return initializerList();
+        } else {
+          return true;
+        }
       case Op::kConstruct:
         construct();
         return false;
@@ -1099,13 +1220,13 @@ class Fuzzer {
       const bool ok = attempt([&] {
         switch (which) {
           case 0:
-            it = x.t.insert(std::as_const(element)).first;
+            it = x.t.insert(CopiedOrMoved(element)).first;
             break;
           case 1:
             it = x.t.insert(std::move(element)).first;
             break;
           case 2:
-            it = x.t.insert(h, std::as_const(element));
+            it = x.t.insert(h, CopiedOrMoved(element));
             break;
           case 3:
             it = x.t.insert(h, std::move(element));
@@ -1117,7 +1238,7 @@ class Fuzzer {
             it = x.t.emplace(std::move(keyArg), std::move(mapped)).first;
             break;
           case 6:
-            it = x.t.emplace(std::as_const(keyArg), std::as_const(mapped)).first;
+            it = x.t.emplace(std::as_const(keyArg), CopiedOrMoved(mapped)).first;
             break;
           case 7:
             // built aside, then moved into the table
@@ -1135,7 +1256,7 @@ class Fuzzer {
             it = x.t.try_emplace(std::as_const(keyArg), std::move(mapped)).first;
             break;
           case 11:
-            it = x.t.try_emplace(std::move(keyArg), std::as_const(mapped)).first;
+            it = x.t.try_emplace(std::move(keyArg), CopiedOrMoved(mapped)).first;
             break;
           case 12:
             it = x.t.try_emplace(h, std::as_const(keyArg), std::move(mapped));
@@ -1146,7 +1267,7 @@ class Fuzzer {
             break;
           case 14:
             assigns = true;
-            it = x.t.insert_or_assign(std::move(keyArg), std::as_const(mapped)).first;
+            it = x.t.insert_or_assign(std::move(keyArg), CopiedOrMoved(mapped)).first;
             break;
           case 15:
             assigns = true;
@@ -1184,7 +1305,7 @@ class Fuzzer {
               // built aside from the integers
               it = x.t.emplace(k, v).first;
             } else {
-              it = x.t.insert(std::as_const(element)).first;
+              it = x.t.insert(CopiedOrMoved(element)).first;
             }
             break;
           default:
@@ -1209,13 +1330,13 @@ class Fuzzer {
                   break;
               }
             } else {
-              it = x.t.insert(std::as_const(element)).first;
+              it = x.t.insert(CopiedOrMoved(element)).first;
             }
             break;
         }
       });
       if (!ok) {
-        CheckUnchanged(layout, x.t);
+        CheckUnchangedOrEmptied(layout, x);
         return;
       }
       if (absent) {
@@ -1264,7 +1385,7 @@ class Fuzzer {
         }
       });
       if (!ok) {
-        CheckUnchanged(layout, x.t);
+        CheckUnchangedOrEmptied(layout, x);
         return;
       }
       if (absent) {
@@ -1441,16 +1562,17 @@ class Fuzzer {
     }
   }
 
+  /// Up to 8 elements, or up to 40 (enough positions for the look-ahead of the dense storage, see eraseDenseRange).
   template <class X>
   void eraseRange(Tracked<X>& x) {
     const std::vector<int> keys = KeysInOrder(x.t);
     const int size = static_cast<int>(keys.size());
     const int first = _in.range(0, size);
-    const int last = std::min(size, first + _in.range(0, 8));
+    const int last = std::min(size, first + _in.range(0, _in.range(0, 3) == 0 ? 40 : 8));
     const std::vector<int> erased(keys.begin() + first, keys.begin() + last);
     typename X::iterator next;
     const bool ok = attempt([&] {
-      const NoCallsIn noCalls("erase(begin(), end())", first == 0 && last == size);
+      const NoCallsIn noCallsIn("erase(begin(), end())", first == 0 && last == size);
       next = x.t.erase(std::next(x.t.cbegin(), first), std::next(x.t.cbegin(), last));
     });
     if (ok) {
@@ -1578,7 +1700,11 @@ class Fuzzer {
       }
     });
     if (!ok) {
-      CheckUnchanged(layout, _a.t);
+      CheckUnchangedOrEmptied(layout, _a);
+      if constexpr (kIsMap<C> && kMovesMayEmpty<C>) {
+        AMC_FUZZ_CHECK(!rec.nh.empty());
+        rec.v = MappedAfterFailedMove(rec.v, IntOf(rec.nh.mapped()));
+      }
       return;  // checkAll checks the node
     }
     AMC_FUZZ_CHECK(inserted == absent);
@@ -1597,8 +1723,12 @@ class Fuzzer {
     const bool compacts =
         count == 0 && X::kInlineCapacity > 0 && x.t.bucket_count() != 0 && x.t.size() <= X::kInlineCapacity;
     const std::optional<Layout<X>> layout = armedLayout(x.t);
-    if (!attempt([&] { x.t.rehash(SizeOf<X>(count)); })) {
-      CheckUnchanged(layout, x.t);
+    const bool fromStoredHashes = x.rebuildsFromStoredHashes();
+    if (!attempt([&] {
+          const NoCallsIn noCallsIn("rehash with stored hashes", fromStoredHashes);
+          x.t.rehash(SizeOf<X>(count));
+        })) {
+      CheckUnchangedOrEmptied(layout, x);
     } else {
       if (compacts) {
         x.compactOrder();
@@ -1627,8 +1757,12 @@ class Fuzzer {
       return;
     }
     const std::optional<Layout<X>> layout = armedLayout(x.t);
-    if (!attempt([&] { x.t.reserve(SizeOf<X>(count)); })) {
-      CheckUnchanged(layout, x.t);
+    const bool fromStoredHashes = x.rebuildsFromStoredHashes();
+    if (!attempt([&] {
+          const NoCallsIn noCallsIn("reserve with stored hashes", fromStoredHashes);
+          x.t.reserve(SizeOf<X>(count));
+        })) {
+      CheckUnchangedOrEmptied(layout, x);
     } else {
       AMC_FUZZ_CHECK(x.t.bucket_count() >= nbBuckets);
       if (x.t.bucket_count() == 0) {
@@ -1648,8 +1782,12 @@ class Fuzzer {
 #ifdef AMC_NONSTD_FEATURES
     const bool compacts = x.t.bucket_count() != 0;
     const std::optional<Layout<X>> layout = armedLayout(x.t);
-    if (!attempt([&] { x.t.shrink_to_fit(); })) {
-      CheckUnchanged(layout, x.t);
+    const bool fromStoredHashes = x.rebuildsFromStoredHashes();
+    if (!attempt([&] {
+          const NoCallsIn noCallsIn("shrink_to_fit with stored hashes", fromStoredHashes);
+          x.t.shrink_to_fit();
+        })) {
+      CheckUnchangedOrEmptied(layout, x);
     } else {
       if (compacts) {
         x.compactOrder();
@@ -1663,18 +1801,22 @@ class Fuzzer {
 
   template <class X>
   void maxLoadFactor(Tracked<X>& x) {
-    static constexpr float kLoadFactors[] = {0.01F, 0.0625F, 0.25F, 0.5F, 0.75F, 0.8125F, 0.9F, 0.9375F, 1.0F, 2.0F};
+    static constexpr float kLoadFactors[]{0.01F, 0.0625F, 0.25F, 0.5F, 0.75F, 0.8125F, 0.9F, 0.9375F, 1.0F, 2.0F};
     const float ml = kLoadFactors[_in.range(0, 9)];
     const float before = x.t.max_load_factor();
     const std::optional<Layout<X>> layout = armedLayout(x.t);
-    if (attempt([&] { x.t.max_load_factor(ml); })) {
+    const bool fromStoredHashes = x.rebuildsFromStoredHashes();
+    if (attempt([&] {
+          const NoCallsIn noCallsIn("max_load_factor with stored hashes", fromStoredHashes);
+          x.t.max_load_factor(ml);
+        })) {
       // clamped, then rounded down to 1/65536
       const float clamped = std::min(std::max(ml, kMinMaxLoadFactor), kMaxMaxLoadFactor);
       AMC_FUZZ_CHECK(x.t.max_load_factor() ==
                      static_cast<float>(static_cast<std::uint16_t>(clamped * 65536.0F)) / 65536.0F);
     } else {
       AMC_FUZZ_CHECK(x.t.max_load_factor() == before);
-      CheckUnchanged(layout, x.t);
+      CheckUnchangedOrEmptied(layout, x);
     }
   }
 
@@ -1682,8 +1824,10 @@ class Fuzzer {
   void copy() {
     const DenseOrderModel order = _a.copiedOrder();
     const bool withAllocator = _in.coin();
+    const bool keepsPositions = !_a.copyMayHash();
     std::optional<C> copied;
     if (!attempt([&] {
+          const NoCallsIn noCallsIn("a copy keeping the positions", keepsPositions);
           if (withAllocator) {
             copied.emplace(std::as_const(_a.t), _a.t.get_allocator());
           } else {
@@ -1694,7 +1838,7 @@ class Fuzzer {
     }
     AMC_FUZZ_CHECK(*copied == _a.t);
     {
-      const NoCallsIn noCalls("the move assignment of a copy", copied->get_allocator() == _a.t.get_allocator());
+      const NoCallsIn noCallsIn("the move assignment of a copy", copied->get_allocator() == _a.t.get_allocator());
       _a.t = std::move(*copied);
     }
     _a.order = order;
@@ -1709,10 +1853,17 @@ class Fuzzer {
     const DenseOrderModel order = src.copiedOrder();
     if (_in.range(0, 7) == 0) {
       const C& same = dst.t;
-      attempt([&] { dst.t = same; });  // no effect
+      attempt([&] {
+        const NoCallsIn noCallsIn("a self-assignment");
+        dst.t = same;  // no effect
+      });
       return;
     }
-    if (attempt([&] { dst.t = std::as_const(src.t); })) {
+    const bool keepsPositions = !src.copyMayHash();
+    if (attempt([&] {
+          const NoCallsIn noCallsIn("a copy assignment keeping the positions", keepsPositions);
+          dst.t = std::as_const(src.t);
+        })) {
       dst.m = src.m;
       dst.order = order;
       dst.orderKnown = src.orderKnown;
@@ -1727,13 +1878,13 @@ class Fuzzer {
   void move() {
     std::optional<C> moved;
     if (!attempt([&] {
-          const NoCallsIn noCalls("the move construction");
+          const NoCallsIn noCallsIn("the move construction");
           moved.emplace(std::move(_a.t));
         })) {
       return;
     }
     AMC_FUZZ_CHECK(_a.t.empty() && moved->size() == _a.m.size());  // NOLINT(bugprone-use-after-move)
-    const NoCallsIn noCalls("the move assignment");
+    const NoCallsIn noCallsIn("the move assignment");
     _a.t = std::move(*moved);
   }
 
@@ -1746,8 +1897,9 @@ class Fuzzer {
     Tracked<C>& src = toB ? _a : _b;
     const bool takesStorage = kMovePropagates || dst.t.get_allocator() == src.t.get_allocator();
     const DenseOrderModel order = takesStorage ? src.order : src.copiedOrder();
+    const bool noCalls = takesStorage || !src.copyMayHash();
     if (attempt([&] {
-          const NoCallsIn noCalls("the move assignment", takesStorage);
+          const NoCallsIn noCallsIn("the move assignment", noCalls);
           dst.t = std::move(src.t);
         })) {
       AMC_FUZZ_CHECK(src.t.empty());  // NOLINT(bugprone-use-after-move)
@@ -1772,13 +1924,17 @@ class Fuzzer {
   void moveWithAllocator() {
     const bool equalAllocators = _a.t.get_allocator() == _b.t.get_allocator();
     const DenseOrderModel order = equalAllocators ? _a.order : _a.copiedOrder();
+    const bool noCalls = equalAllocators || !_a.copyMayHash();
     std::optional<C> moved;
-    if (!attempt([&] { moved.emplace(std::move(_a.t), _b.t.get_allocator()); })) {
+    if (!attempt([&] {
+          const NoCallsIn noCallsIn("the move construction with an allocator", noCalls);
+          moved.emplace(std::move(_a.t), _b.t.get_allocator());
+        })) {
       return;
     }
     AMC_FUZZ_CHECK(_a.t.empty());  // NOLINT(bugprone-use-after-move)
     {
-      const NoCallsIn noCalls("the move assignment");
+      const NoCallsIn noCallsIn("the move assignment");
       _b.t = std::move(*moved);
     }
     _b.m = _a.m;
@@ -1796,7 +1952,7 @@ class Fuzzer {
     }
     const bool member = _in.coin();
     if (attempt([&] {
-          const NoCallsIn noCalls("swap");
+          const NoCallsIn noCallsIn("swap");
           if (member) {
             _a.t.swap(_b.t);
           } else {
@@ -1817,9 +1973,10 @@ class Fuzzer {
   }
 
   /// Moves the elements of 'src' whose keys are absent from 'dst', in the order of 'src': if an exception is thrown,
-  /// the elements already moved are in 'dst', the other ones in 'src'.
+  /// the elements already moved are in 'dst' (unless a failed move emptied it), the other ones in 'src'. From a copy of
+  /// 'src' if 'fromTemporary' and its elements can be copied.
   template <class D, class Src>
-  void mergeInto(Tracked<D>& dst, Tracked<Src>& src, bool fromTemporary) {
+  void mergeInto(Tracked<D>& dst, Tracked<Src>& src, [[maybe_unused]] bool fromTemporary) {
     using SrcK = typename Src::key_type;
     std::vector<int> moved;
     for (int k : KeysInOrder(src.t)) {
@@ -1827,24 +1984,29 @@ class Fuzzer {
         moved.push_back(k);
       }
     }
-    if (fromTemporary) {
-      // from a copy of 'src', which is unchanged
-      std::optional<Src> copied;
-      copied.emplace(std::as_const(src.t));
-      if (attempt([&] { dst.t.merge(std::move(*copied)); })) {
-        for (int k : moved) {
-          dst.insert(k, src.m.at(k));
+    if constexpr (std::is_copy_constructible<typename Src::value_type>::value) {
+      if (fromTemporary) {
+        // from a copy of 'src', which is unchanged
+        std::optional<Src> copied;
+        {
+          const NoCallsIn noCallsIn("a copy keeping the positions", !src.copyMayHash());
+          copied.emplace(std::as_const(src.t));
+        }
+        if (attempt([&] { dst.t.merge(std::move(*copied)); })) {
+          for (int k : moved) {
+            dst.insert(k, src.m.at(k));
+          }
+          return;
+        }
+        std::size_t i = 0;
+        for (; i < moved.size() && dst.t.contains(MakeT<SrcK>(moved[i])); ++i) {
+          dst.insert(moved[i], src.m.at(moved[i]));
+        }
+        for (; i < moved.size(); ++i) {
+          AMC_FUZZ_CHECK(!dst.t.contains(MakeT<SrcK>(moved[i])));
         }
         return;
       }
-      std::size_t i = 0;
-      for (; i < moved.size() && dst.t.contains(MakeT<SrcK>(moved[i])); ++i) {
-        dst.insert(moved[i], src.m.at(moved[i]));
-      }
-      for (; i < moved.size(); ++i) {
-        AMC_FUZZ_CHECK(!dst.t.contains(MakeT<SrcK>(moved[i])));
-      }
-      return;
     }
     if (attempt([&] { dst.t.merge(src.t); })) {
       for (int k : moved) {
@@ -1858,9 +2020,19 @@ class Fuzzer {
       dst.insert(moved[i], src.m.at(moved[i]));
       src.erase(moved[i]);
     }
+    if constexpr (kIsMap<Src> && kMovesMayEmpty<Src>) {
+      if (i < moved.size()) {
+        // the element whose move failed
+        const auto it = src.t.find(MakeT<SrcK>(moved[i]));
+        AMC_FUZZ_CHECK(it != src.t.end());
+        int& v = src.m.at(moved[i]);
+        v = MappedAfterFailedMove(v, ValueOf<Src>(*it));
+      }
+    }
     for (; i < moved.size(); ++i) {
       AMC_FUZZ_CHECK(src.t.contains(MakeT<SrcK>(moved[i])));
     }
+    EmptiedByFailedMove(dst);
     // the source may have forgotten its holes, if it was emptied before its elements came back
     src.orderKnown = false;
   }
@@ -1934,50 +2106,57 @@ class Fuzzer {
     return elements;
   }
 
-  /// insert(first, last) or insert_range: if an exception is thrown, the elements inserted before it stay.
+  /// insert(first, last) or insert_range: if an exception is thrown, the elements inserted before it stay (unless a
+  /// failed move emptied the table). Elements which cannot be copied are moved from a vector.
   template <class X>
   void insertRange(Tracked<X>& x) {
     using XV = typename X::value_type;
     const std::vector<std::pair<int, int>> range = randomRange();
     const std::vector<std::pair<int, int>> news = NewElements(x, range);
-    const std::vector<XV> elements = ElementsOf<X>(range);
-    const std::list<XV> list(elements.begin(), elements.end());
-    std::size_t pos = 0;
-    const unsigned variant = _in.byte() % 6U;
-    const bool ok = attempt([&] {
-      switch (variant) {
-        case 0:
-          x.t.insert(elements.begin(), elements.end());  // random access: reserves room
-          break;
-        case 1:
-          x.t.insert(list.begin(), list.end());
-          break;
-        case 2:
-          x.t.insert(SinglePassIterator<XV>(elements, pos), SinglePassIterator<XV>());
-          break;
+    std::vector<XV> elements = ElementsOf<X>(range);
+    [[maybe_unused]] const unsigned variant = _in.byte() % 6U;
+    bool ok = false;
+    if constexpr (!std::is_copy_constructible<XV>::value) {
+      ok = attempt(
+          [&] { x.t.insert(std::make_move_iterator(elements.begin()), std::make_move_iterator(elements.end())); });
+    } else {
+      const std::list<XV> list(elements.begin(), elements.end());
+      std::size_t pos = 0;
+      ok = attempt([&] {
+        switch (variant) {
+          case 0:
+            x.t.insert(elements.cbegin(), elements.cend());  // random access: reserves room
+            break;
+          case 1:
+            x.t.insert(list.begin(), list.end());
+            break;
+          case 2:
+            x.t.insert(SinglePassIterator<XV>(elements, pos), SinglePassIterator<XV>());
+            break;
 #ifdef AMC_CXX23
-        case 3:
-          x.t.insert_range(elements);
-          break;
-        case 4:
-          x.t.insert_range(list);
-          break;
-        default:
-          // not sized
-          x.t.insert_range(elements | std::views::filter([](const XV&) { return true; }));
-          break;
+          case 3:
+            x.t.insert_range(std::as_const(elements));
+            break;
+          case 4:
+            x.t.insert_range(list);
+            break;
+          default:
+            // not sized
+            x.t.insert_range(std::as_const(elements) | std::views::filter([](const XV&) { return true; }));
+            break;
 #else
-        default:
-          x.t.insert(elements.begin(), elements.end());
-          break;
+          default:
+            x.t.insert(elements.cbegin(), elements.cend());
+            break;
 #endif
-      }
-    });
+        }
+      });
+    }
     if (ok) {
       for (const auto& kv : news) {
         x.insert(kv.first, kv.second);
       }
-    } else {
+    } else if (!EmptiedByFailedMove(x)) {
       InsertedPrefix(x, news);
     }
   }
@@ -2093,30 +2272,36 @@ class Fuzzer {
     return false;
   }
 
-  /// _a = C(first, last...): nothing changes if the construction throws.
+  /// _a = C(first, last...): nothing changes if the construction throws. Elements which cannot be copied are moved from
+  /// a vector.
   void construct() {
     const std::vector<std::pair<int, int>> range = randomRange();
-    const std::vector<V> elements = ElementsOf<C>(range);
+    std::vector<V> elements = ElementsOf<C>(range);
     const int nbBuckets = _in.coin() ? 0 : _in.range(1, 4 * (_maxKey + 1));
-    const unsigned variant = _in.byte() % 3U;
+    [[maybe_unused]] const unsigned variant = _in.byte() % 3U;
     std::optional<C> built;
     if (!attempt([&] {
-          switch (variant) {
-            case 0:
-              built.emplace(elements.begin(), elements.end(), SizeOf<C>(nbBuckets));
-              break;
-            case 1: {
-              std::size_t pos = 0;
-              built.emplace(SinglePassIterator<V>(elements, pos), SinglePassIterator<V>(), SizeOf<C>(nbBuckets));
-              break;
-            }
-            default:
+          if constexpr (!kCopies) {
+            built.emplace(std::make_move_iterator(elements.begin()), std::make_move_iterator(elements.end()),
+                          SizeOf<C>(nbBuckets));
+          } else {
+            switch (variant) {
+              case 0:
+                built.emplace(elements.cbegin(), elements.cend(), SizeOf<C>(nbBuckets));
+                break;
+              case 1: {
+                std::size_t pos = 0;
+                built.emplace(SinglePassIterator<V>(elements, pos), SinglePassIterator<V>(), SizeOf<C>(nbBuckets));
+                break;
+              }
+              default:
 #if defined(AMC_CXX23) && defined(__cpp_lib_ranges_to_container)
-              built.emplace(std::from_range, elements, SizeOf<C>(nbBuckets));
+                built.emplace(std::from_range, std::as_const(elements), SizeOf<C>(nbBuckets));
 #else
-              built.emplace(elements.begin(), elements.end(), SizeOf<C>(nbBuckets));
+                built.emplace(elements.cbegin(), elements.cend(), SizeOf<C>(nbBuckets));
 #endif
-              break;
+                break;
+            }
           }
         })) {
       return;
@@ -2131,9 +2316,20 @@ class Fuzzer {
     }
   }
 
+  /// A HashMap or HashSet whose hashes are stored does not hash the keys again when it compares them with a table of
+  /// the same stateless hash function and salt, both indexed (see docs/hashtables.md).
   void equality() {
+    bool reusesHashes = false;
+    if constexpr (!kFlat<C> && hash_details::TestAccess::StoresHashes<C>() &&
+                  std::is_empty<typename C::hasher>::value) {
+      reusesHashes = _a.t.bucket_count() != 0 && _b.t.bucket_count() != 0 &&
+                     hash_details::TestAccess::SaltOf(_a.t) == hash_details::TestAccess::SaltOf(_b.t);
+    }
     bool equal = false;
-    if (attempt([&] { equal = _in.coin() ? _a.t == _b.t : !(_a.t != _b.t); })) {
+    if (attempt([&] {
+          const NoCallsIn noCallsIn("operator== reusing the stored hashes", reusesHashes, NoCallsIn::kHashOnly);
+          equal = _in.coin() ? _a.t == _b.t : !(_a.t != _b.t);
+        })) {
       AMC_FUZZ_CHECK(equal == (_a.m == _b.m));
     }
   }
@@ -2258,7 +2454,10 @@ using Configs = std::tuple<
            SmallHashMap<uint32_t, MayThrowMove, 2, ThrowingHash, ThrowingEqual, MapPropagating<uint32_t, MayThrowMove>>,
            true>,
     Config<FlatHashSet<Relocatable, ThrowingHash, ThrowingEqual, FuzzPropagatingAllocator<Relocatable>>,
-           SmallHashSet<Relocatable, 2, ThrowingHash, ThrowingEqual, FuzzPropagatingAllocator<Relocatable>>, true>>;
+           SmallHashSet<Relocatable, 2, ThrowingHash, ThrowingEqual, FuzzPropagatingAllocator<Relocatable>>, true>,
+    // elements which can only be moved, whose moves may throw (no copying operation)
+    Config<HashMap<uint32_t, MoveOnly, ThrowingHash, ThrowingEqual, MapAlloc<uint32_t, MoveOnly>>,
+           HashMap<uint32_t, MoveOnly, FuzzHash<HashKind::kFew, true>, ThrowingEqual, MapAlloc<uint32_t, MoveOnly>>>>;
 
 constexpr std::size_t kNbConfigs = std::tuple_size<Configs>::value;
 
@@ -2382,7 +2581,7 @@ int main(int argc, char** argv) {
     return var != nullptr ? std::strtol(var, nullptr, 10) : value;
   };
   const long seed = envOr("AMC_FUZZ_SEED", 1);
-  const long nbInputs[] = {envOr("AMC_FUZZ_RUNS", 400), envOr("AMC_FUZZ_SWEEPS", 40)};
+  const long nbInputs[]{envOr("AMC_FUZZ_RUNS", 400), envOr("AMC_FUZZ_SWEEPS", 40)};
   const char* savePath = std::getenv("AMC_FUZZ_SAVE");
   std::mt19937 rng(static_cast<std::mt19937::result_type>(seed));
   std::vector<std::uint8_t> input;

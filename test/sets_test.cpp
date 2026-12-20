@@ -381,7 +381,7 @@ TYPED_TEST(SetListTest, Merge) {
   using ValueType = typename SetType::value_type;
   using RefSetType = std::set<ValueType, typename SetType::key_compare>;
   using Values = std::vector<ValueType>;
-  const std::pair<Values, Values> merges[] = {
+  const std::pair<Values, Values> merges[]{
       {{2, 4, 5, 8, 10, 11, 14}, {0, 1, 4, 6, 8, 9, 11, 15, 16}},
       {{0, 1, 4, 6, 8, 9, 11, 15, 16}, {2, 4, 5, 8, 10, 11, 14}},
       {{1, 3}, {2, 3}},
@@ -449,7 +449,7 @@ std::vector<ValueType> ValuesAt(const std::vector<ValueType>& values, const Inde
 
 TYPED_TEST(SetListTest, InsertIterators) {
   using value_type = typename TypeParam::value_type;
-  const value_type kNewEls[] = {18, 4, 3, 6, 4};
+  const value_type kNewEls[]{18, 4, 3, 6, 4};
   TypeParam s{1, 2, 3};
   s.insert(std::begin(kNewEls), std::end(kNewEls));
   EXPECT_NE(s.find(18), s.end());
@@ -461,10 +461,10 @@ TYPED_TEST(SetListTest, InsertIterators) {
   // empty range, then elements all greater, and all less than the present ones
   s.insert(std::begin(kNewEls), std::begin(kNewEls));
   EXPECT_EQ(s, TypeParam({1, 2, 3, 4, 6, 18}));
-  const value_type kGreaterEls[] = {20, 19, 20};
+  const value_type kGreaterEls[]{20, 19, 20};
   s.insert(std::begin(kGreaterEls), std::end(kGreaterEls));
   EXPECT_EQ(s, TypeParam({1, 2, 3, 4, 6, 18, 19, 20}));
-  const value_type kLessEls[] = {0, 0};
+  const value_type kLessEls[]{0, 0};
   s.insert(std::begin(kLessEls), std::end(kLessEls));
   EXPECT_EQ(s, TypeParam({0, 1, 2, 3, 4, 6, 18, 19, 20}));
 
@@ -487,7 +487,7 @@ TYPED_TEST(SetListTest, InsertIterators) {
 
 TYPED_TEST(SetListTest, InsertRange) {
   using value_type = typename TypeParam::value_type;
-  const value_type kNewEls[] = {18, 4, 3, 6, 4};
+  const value_type kNewEls[]{18, 4, 3, 6, 4};
   TypeParam s{1, 2, 3};
   s.insert_range(kNewEls);
   EXPECT_NE(s.find(18), s.end());
@@ -537,7 +537,7 @@ TYPED_TEST(SetListTest, RangeConstructor) {
   };
   // with duplicates, and an element equivalent to one of the prefix
   const Indexes upperTail{45, 31, 47, 31, 46, 33, 39, 41};
-  const Indexes inputs[] = {
+  const Indexes inputs[]{
       concat(evens, upperTail),               // strictly sorted prefix
       concat(concat({0}, evens), upperTail),  // duplicate in the prefix
       concat(concat(Indexes(evens.begin() + 1, evens.end()), {47}), {1, 0, 13, 2, 25, 25, 3, 0}),  // tail before all
@@ -739,10 +739,10 @@ TEST(SetTest, SmallSetSizeTest) {
   using SetType = SmallSet<int, 12>;
   SetType s;
   EXPECT_GT(s.max_size(), 12U);
-  constexpr int tab[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+  constexpr int tab[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
   s.insert(std::begin(tab), std::end(tab));
   EXPECT_EQ(s.size(), 10U);
-  constexpr int tab2[] = {10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  constexpr int tab2[]{10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
   s.insert(std::begin(tab2), std::end(tab2));
   EXPECT_EQ(s.size(), 20U);
   EXPECT_TRUE(s.contains(11));
@@ -931,7 +931,7 @@ TEST(SetTest, FlatSetGrowAllocationFailureKeepsElements) {
   }
   using T = ThrowingAssignmentType;  // allocates its value
   using SetType = FlatSet<T>;
-  const T init[] = {1, 3, 5};
+  const T init[]{1, 3, 5};
   const T v(4);
   const int nbLive = T::NbLive();
   for (int nbSuccessfulAllocations = 0;; ++nbSuccessfulAllocations) {
@@ -964,7 +964,7 @@ TEST(SetTest, FlatSetInsertNodeAllocationFailureKeepsNode) {
   }
   using T = ComplexTriviallyRelocatableType;
   using SetType = FlatSet<T>;
-  const T init[] = {1, 2, 4};
+  const T init[]{1, 2, 4};
   SetType s(std::begin(init), std::end(init));  // constructed from the range: full vector
   SetType src{3};
   SetType::node_type nh = src.extract(src.begin());
@@ -1184,7 +1184,7 @@ TEST(SetTest, ThrowingMovesEmptySet) {
 template <class SetType, class Operation>
 void ExpectGrowThrowingMoveEmptiesSet(Operation operation, std::initializer_list<int32_t> expectedValues) {
   using T = ThrowingMoveType;
-  const T init[] = {1, 3, 5};
+  const T init[]{1, 3, 5};
   const int nbLive = T::NbLive();
   for (int nbMoves = 0;; ++nbMoves) {
     SetType s(std::begin(init), std::end(init));  // constructed from the range: full vector
@@ -1226,7 +1226,7 @@ void ExpectFullSetLvalueInsertionKeepsValidSet(Operation operation) {
   using T = ThrowingAssignmentType;
   const int nbLive = T::NbLive();
   {
-    const T init[] = {1, 3, 5, 7};
+    const T init[]{1, 3, 5, 7};
     const T v(2);
     for (int nbAssignments = 0;; ++nbAssignments) {
       SetType s(std::begin(init), std::end(init));  // constructed from the range: full vector
@@ -1846,9 +1846,9 @@ TYPED_TEST(SetStatefulCompareTest, UseComparatorObject) {
   using SetType = TypeParam;
   const ModuloCompare comp(10);
   // 11, 21 and 12 are equivalent to 1, 1 and 2. 3 makes small SmallSets grow before they are inserted.
-  const int32_t values[] = {1, 2, 3, 11, 21, 12};
+  const int32_t values[]{1, 2, 3, 11, 21, 12};
   // sorted by value, but not by the comparator object, which must sort them
-  const int32_t valuesSortedByValue[] = {2, 3, 11, 21};
+  const int32_t valuesSortedByValue[]{2, 3, 11, 21};
 
   SetType rangeConstructed(std::begin(values), std::end(values), comp);
   SetType sortedRangeConstructed(std::begin(valuesSortedByValue), std::end(valuesSortedByValue), comp);
@@ -2440,7 +2440,7 @@ TEST(SmallSetTest, MergeDifferentCompare) {
 template <class SetType1, class SetType2>
 void ExpectMergeOfOtherSetType() {
   using Values = std::vector<int>;
-  const Values valuesList[] = {{}, {1, 4}, {0, 1, 2, 4, 6, 8}, {1, 3, 4, 5, 7, 8, 9}};
+  const Values valuesList[]{{}, {1, 4}, {0, 1, 2, 4, 6, 8}, {1, 3, 4, 5, 7, 8, 9}};
   for (const Values& values1 : valuesList) {
     for (const Values& values2 : valuesList) {
       SetType1 s1(values1.begin(), values1.end());
@@ -2498,8 +2498,8 @@ TYPED_TEST(SmallSetStringTest, InsertFindErase) {
   using OtherKey = std::conditional_t<std::is_same_v<V, View>,
                                       std::basic_string<typename V::value_type, typename V::traits_type>, View>;
   constexpr bool kTransparent = has_is_transparent<typename TypeParam::key_compare>::value;
-  const V values[] = {V("key-1"), V("key-2"), V("key"), V(""), V("key-10"), V("kez-1")};
-  const V absentValues[] = {V("key-3"), V("ke"), V("key-100"), V(" ")};
+  const V values[]{V("key-1"), V("key-2"), V("key"), V(""), V("key-10"), V("kez-1")};
+  const V absentValues[]{V("key-3"), V("ke"), V("key-100"), V(" ")};
   TypeParam s;
   for (std::size_t n = 0; n < std::size(values); ++n) {
     EXPECT_TRUE(s.insert(values[n]).second);

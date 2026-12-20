@@ -296,7 +296,7 @@ int main() {
     amc::destroy(first, last);
   }
   {
-    int buf[4] = {1, 2, 3, 4};
+    int buf[]{1, 2, 3, 4};
     Check(amc::uninitialized_value_construct_n(buf, 4) == buf + 4, "uninitialized_value_construct_n trivial end");
     Check(buf[0] == 0 && buf[3] == 0, "uninitialized_value_construct_n trivial values");
   }
