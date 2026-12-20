@@ -444,9 +444,11 @@ class AMC_EMPTY_BASES HashTable
     if constexpr (!kFlat) {
       // past the early return, the table has elements or an index, hence its array
       assert(elems() != nullptr);
-      std::uint8_t* pAlive = aliveBytes();
-      pAlive[0] = hash_details::kEndByte;
-      std::memset(pAlive + 1U, 0, static_cast<std::size_t>(this->_end));
+      if (!cleared) {  // clearElementByElement resets them itself
+        std::uint8_t* pAlive = aliveBytes();
+        pAlive[0] = hash_details::kEndByte;
+        std::memset(pAlive + 1U, 0, static_cast<std::size_t>(this->_end));
+      }
       if constexpr (N > 0) {
         if (!isSmall()) {
           heap().first = 0;
@@ -1999,7 +2001,7 @@ class AMC_EMPTY_BASES HashTable
                                 std::is_nothrow_invocable<const Hash&, const Key&>::value));
 
   /// Removes dense elements individually when the index is sparse enough, falling back to full index zeroing if a
-  /// saturated counter loses a decrement.
+  /// saturated counter loses a decrement. Resets the occupancy bytes too: zeroes those of the elements, holes are zero.
   bool clearElementByElement() noexcept {
     const std::size_t nbGroups = groupCount();
     const SizeType fullMaxSize = MaxSizeFor(nbGroups, _maxLoad);
@@ -2008,18 +2010,21 @@ class AMC_EMPTY_BASES HashTable
     }
 
     SlotT* const pElems = elems();
-    const std::uint8_t* const pAlive = aliveBytes();
+    std::uint8_t* const pAlive = aliveBytes();
     const std::uint64_t spread = spreadSalt();
     SizeType pos = heap().first;
     for (SizeType nbLeft = _size; nbLeft != 0; ++pos, --nbLeft) {
       if (pAlive[pos] == 0) {
         pos += static_cast<SizeType>(hash_details::SkipHoles(pAlive + pos));
       }
+      pAlive[pos] = 0;
       const std::uint64_t h = denseHashOf(pElems[pos], spread);
       uncommitIndexPos(indexPosOf(pos, h), h);
       destroyElement(pElems[pos]);
       AMC_ASAN_ANNOTATE(poisonSlot(pElems[pos]));
     }
+    pAlive[this->_end] = 0;
+    pAlive[0] = hash_details::kEndByte;
     if (heap().maxSize != fullMaxSize) {
       std::memset(static_cast<void*>(_pGroups), 0, nbGroups * kBucketBytes);
       heap().maxSize = fullMaxSize;
