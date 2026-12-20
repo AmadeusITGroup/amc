@@ -277,7 +277,8 @@ class AMC_EMPTY_BASES HashTable
         TableBase(),
         SizeBase(),
         Dense(),
-        _maxLoad(o._maxLoad) {
+        _maxLoad(o._maxLoad),
+        _salt(0) {
     copyElementsFrom(o, [](const SlotT& s) -> const value_type& { return s.value(); });
   }
 
@@ -289,7 +290,8 @@ class AMC_EMPTY_BASES HashTable
         TableBase(),
         SizeBase(),
         Dense(),
-        _maxLoad(o._maxLoad) {
+        _maxLoad(o._maxLoad),
+        _salt(0) {
     copyElementsFrom(o, [](const SlotT& s) -> const value_type& { return s.value(); });
   }
 
@@ -318,7 +320,8 @@ class AMC_EMPTY_BASES HashTable
         TableBase(),
         SizeBase(),
         Dense(),
-        _maxLoad(o._maxLoad) {
+        _maxLoad(o._maxLoad),
+        _salt(0) {
     if (AllocatorsEqual(this->alloc(), o.alloc())) {
       stealOrMoveFrom(o);
       AMC_HASHTABLE_CHECKS(takeReservationFrom(o));
@@ -1445,6 +1448,11 @@ class AMC_EMPTY_BASES HashTable
     } else {
       return hashWith(KeyOf(s), spread);
     }
+  }
+
+  /// Salt drawn at construction (SmallHashMap/SmallHashSet draw theirs on first transition to an index).
+  static std::uint16_t NewSalt() noexcept {
+    return (kSaltsHash && N == 0) ? hash_details::NextSalt() : std::uint16_t{0};
   }
 
   /// Lazily draws the salt for SmallHashMap/SmallHashSet on first transition to an index.
@@ -4911,7 +4919,8 @@ class AMC_EMPTY_BASES HashTable
     }
   }
 
-  /// Populates this empty table from 'o' using 'elementOf' (preserving layout unless dense holes exceed 50 %).
+  /// Populates this empty table from 'o' using 'elementOf' (preserving layout unless dense holes exceed 50 %). Built
+  /// with salt 0, the table takes the one of an indexed 'o', or a new one.
   template <class Src, class ElementOf>
   void copyElementsFrom(Src& o, ElementOf elementOf) {
     AMC_HASHTABLE_CHECKS(_reserved = o._reserved);
@@ -4925,6 +4934,7 @@ class AMC_EMPTY_BASES HashTable
   template <class Src, class ElementOf>
   void copyFlatElementsFrom(Src& o, [[maybe_unused]] ElementOf elementOf) {
     if (!o.hasIndex()) {
+      _salt = NewSalt();
       return;
     }
 
@@ -4981,6 +4991,7 @@ class AMC_EMPTY_BASES HashTable
   void copyDenseElementsFrom(Src& o, ElementOf elementOf) {
     SlotT* pSrcSlots = o.elems();
     if (pSrcSlots == nullptr) {
+      _salt = NewSalt();
       return;
     }
 
@@ -5239,11 +5250,7 @@ class AMC_EMPTY_BASES HashTable
   void copyAssign(const HashTable& o) {
     constexpr bool kPropagates = AllocTraits::propagate_on_container_copy_assignment::value;
 
-    HashTable copy(size_type{0}, o.hashFn(), o.keyEq(), kPropagates ? o.alloc() : this->alloc());
-
-    copy._maxLoad = o._maxLoad;
-    copy.copyElementsFrom(o, [](const SlotT& s) -> const value_type& { return s.value(); });
-
+    HashTable copy(o, kPropagates ? o.alloc() : this->alloc());
     takeFrom<kPropagates>(copy);
   }
 
@@ -5253,9 +5260,7 @@ class AMC_EMPTY_BASES HashTable
 
     if constexpr (!kPropagates) {
       if (!AllocatorsEqual(this->alloc(), o.alloc())) {
-        HashTable moved(size_type{0}, o.hashFn(), o.keyEq(), this->alloc());
-        moved._maxLoad = o._maxLoad;
-        moved.moveElementsFrom(o);
+        HashTable moved(std::move(o), this->alloc());  // moves the elements one by one
         takeFrom<false>(moved);
         return;
       }
@@ -5266,11 +5271,7 @@ class AMC_EMPTY_BASES HashTable
       return;
     }
 
-    HashTable taken(size_type{0}, o.hashFn(), o.keyEq(), kPropagates ? o.alloc() : this->alloc());
-    taken._maxLoad = o._maxLoad;
-    taken.stealOrMoveFrom(o);
-    AMC_HASHTABLE_CHECKS(taken.takeReservationFrom(o));
-
+    HashTable taken(std::move(o));  // the allocator of 'o' propagates or equals ours
     takeFrom<kPropagates>(taken);
   }
 
@@ -5399,7 +5400,7 @@ class AMC_EMPTY_BASES HashTable
 
   /// Per-table hash salt (0 when !kSaltsHash, or lazily drawn on first index for N > 0). Invariant while non-empty;
   /// copied with an index, swapped/moved with storage, and rotated on moved-from or emptied tables.
-  std::uint16_t _salt = (kSaltsHash && N == 0) ? hash_details::NextSalt() : std::uint16_t{0};
+  std::uint16_t _salt = NewSalt();
 
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
   SizeType _reserved = 0;
