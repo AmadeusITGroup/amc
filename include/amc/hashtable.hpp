@@ -706,14 +706,13 @@ class AMC_EMPTY_BASES HashTable
         AMC_RETHROW;
       }
     }
-    if constexpr (AllocTraits::propagate_on_container_swap::value) {
-      swap(this->alloc(), o.alloc());
-    } else {
+    if constexpr (!AllocTraits::propagate_on_container_swap::value) {
       assert(AllocatorsEqual(this->alloc(), o.alloc()));
     }
     swap(_maxLoad, o._maxLoad);
     AMC_HASHTABLE_CHECKS(swap(_reserved, o._reserved));
     if constexpr (N == 0) {
+      swapAllocators(o);
       swapStorage(o);
     } else {
       swapWithInline(o);
@@ -1045,13 +1044,13 @@ class AMC_EMPTY_BASES HashTable
   }
 
   void reserve(size_type count) {
-    AMC_HASHTABLE_CHECKS(_reserved = std::max(_reserved, count));
     if constexpr (N > 0) {
       if (isSmall()) {
         if (count > kInlineCapacity) {
           drawSmallSalt();
           regrowIndex(GroupCountFor(count, _maxLoad), count);
         }
+        AMC_HASHTABLE_CHECKS(_reserved = std::max(_reserved, count));
         return;
       }
     }
@@ -1077,6 +1076,8 @@ class AMC_EMPTY_BASES HashTable
         installIndex(pGroups, nbGroups, hadIndex);
       }
     }
+    // after the growth: a reservation which throws reserves nothing
+    AMC_HASHTABLE_CHECKS(_reserved = std::max(_reserved, count));
   }
 
 #ifdef AMC_NONSTD_FEATURES
@@ -5302,6 +5303,14 @@ class AMC_EMPTY_BASES HashTable
     swapCounts(o);
   }
 
+  /// Exchanges the allocators if they propagate on swap (they are equal otherwise).
+  void swapAllocators(HashTable& o) {
+    if constexpr (AllocTraits::propagate_on_container_swap::value) {
+      using std::swap;
+      swap(this->alloc(), o.alloc());
+    }
+  }
+
   void swapCounts(HashTable& o) noexcept {
     std::swap(_size, o._size);
     std::swap(_salt, o._salt);
@@ -5330,11 +5339,13 @@ class AMC_EMPTY_BASES HashTable
     const bool otherSmall = o.isSmall();
 
     if (!thisSmall && !otherSmall) {
+      swapAllocators(o);
       swapStorage(o);
       return;
     }
 
     if constexpr (Relocatable()) {
+      swapAllocators(o);
       if (thisSmall && otherSmall) {
         swapInlineBytes(o);
       } else {
@@ -5356,32 +5367,24 @@ class AMC_EMPTY_BASES HashTable
       AMC_ASAN_ANNOTATE(if (isSmall()) { poisonFreeSlots(); });
       AMC_ASAN_ANNOTATE(if (o.isSmall()) { o.poisonFreeSlots(); });
     } else {
-      [[maybe_unused]] bool exchanged = false;
+      // The inline elements go aside, into tables of their allocators, before these are exchanged: each element is
+      // destroyed by the allocator which built it, also when a move throws (both tables are then emptied).
       AMC_TRY {
         HashTable* pSmallOne = thisSmall ? this : &o;
         HashTable* pOther = thisSmall ? &o : this;
+        HashTable smallAside(*pSmallOne, MoveTag());
+        smallAside.moveInlineFrom(*pSmallOne);
         if (thisSmall && otherSmall) {
-          HashTable tmp(*pOther, MoveTag());
-          tmp.moveInlineFrom(*pOther);
-          pOther->moveInlineFrom(*pSmallOne);
-          pSmallOne->moveInlineFrom(tmp);
+          HashTable otherAside(*pOther, MoveTag());
+          otherAside.moveInlineFrom(*pOther);
+          swapAllocators(o);
+          pSmallOne->moveInlineFrom(otherAside);
         } else {
-          HashTable tmp(*pOther, MoveTag());
-          tmp.moveInlineFrom(*pSmallOne);
+          swapAllocators(o);
           pSmallOne->stealOrMoveFrom(*pOther);
-          if constexpr (AllocTraits::propagate_on_container_swap::value) {
-            exchanged = true;
-          }
-          pOther->moveInlineFrom(tmp);
         }
+        pOther->moveInlineFrom(smallAside);
       } AMC_CATCH_ALL {
-        if constexpr (AllocTraits::propagate_on_container_swap::value) {
-          if (!exchanged) {
-            // Restore allocators when the heap storage has not changed hands yet.
-            using std::swap;
-            swap(this->alloc(), o.alloc());
-          }
-        }
         destroyBothAndReset(o);
         AMC_RETHROW;
       }
