@@ -231,7 +231,7 @@ void CheckKeyComparesOfEquality(bool keysComparedOnce) {
         InsertKey(other, K(nbElements - 1 - i), nbElements - 1 - i);
       }
       const Table copy(large);  // same salt
-      const std::pair<const Table*, const Table*> pairs[] = {{&large, &other}, {&other, &large}, {&large, &copy}};
+      const std::pair<const Table*, const Table*> pairs[]{{&large, &other}, {&other, &large}, {&large, &copy}};
       for (const auto& lhsAndRhs : pairs) {
         const Table& lhs = *lhsAndRhs.first;
         const Table& rhs = *lhsAndRhs.second;
@@ -867,7 +867,7 @@ TEST(HashTableTest, InlineLookupsOfScalarKeys) {
   CheckInlineLookups<SmallHashSet<std::int64_t, 4>>(
       4, [](std::size_t i) { return -static_cast<std::int64_t>(i) * 0x100000001LL; });
   CheckInlineLookups<SmallHashMap<double, int, 4>>(4, [](std::size_t i) { return static_cast<double>(i) - 0.5; });
-  int storage[12] = {};
+  int storage[12]{};
   CheckInlineLookups<SmallHashSet<const int*, 8>>(8, [&storage](std::size_t i) -> const int* { return &storage[i]; });
 
   SmallHashSet<double, 4> zeros;

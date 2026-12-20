@@ -3429,7 +3429,7 @@ class AMC_EMPTY_BASES HashTable
       slice = estimated ? 0 : 2;
     }
 
-    std::uintmax_t nbNewKeys[2] = {0, 0};
+    std::uintmax_t nbNewKeys[]{0, 0};
     for (;;) {
       const std::uintmax_t sizeBefore = _size;
       const std::uintmax_t length = slice < 2U ? sliceLength : remaining;
@@ -3494,15 +3494,13 @@ class AMC_EMPTY_BASES HashTable
   void commitBatch([[maybe_unused]] SlotT* pSlots, [[maybe_unused]] SizeType startCount, SizeType count) noexcept {
     if constexpr (kFlat) {
       _size = count;
-    } else {
+    } else if (count != startCount) {
       const SizeType added = static_cast<SizeType>(count - startCount);
-      if (added != 0) {
-        std::uint8_t* const pAlive = AliveOf(pSlots, heap().cap);
-        std::memset(pAlive + startCount, hash_details::kAliveByte, static_cast<std::size_t>(added));
-        pAlive[count] = hash_details::kEndByte;
-        this->_end = count;
-        _size = static_cast<SizeType>(_size + added);
-      }
+      std::uint8_t* const pAlive = AliveOf(pSlots, heap().cap);
+      std::memset(pAlive + startCount, hash_details::kAliveByte, static_cast<std::size_t>(added));
+      pAlive[count] = hash_details::kEndByte;
+      this->_end = count;
+      _size = static_cast<SizeType>(_size + added);
     }
   }
 
@@ -3527,6 +3525,7 @@ class AMC_EMPTY_BASES HashTable
     const std::size_t home = static_cast<std::size_t>(h) & mask;
     const std::uint8_t topByte = static_cast<std::uint8_t>(h >> 56U);
     const std::uint8_t fingerprint = hash_details::kFingerprintTable<kFlat>.bytes[topByte];
+
     Group& group = GroupAt<kGroupStride>(pGroups, home);
     [[maybe_unused]] typename Group::Loaded loaded;
     LaneMask m;

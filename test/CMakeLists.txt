@@ -158,13 +158,15 @@ add_unit_test(
 # Differential test of the hash tables against models (hashtables_fuzz.cpp): pseudo-random sequences of operations,
 # with injected exceptions. The CTest test runs a few hundred inputs, then fails each operation of shorter ones at each
 # of its calls in turn (AMC_FUZZ_RUNS, AMC_FUZZ_SWEEPS and AMC_FUZZ_SEED change them), the libFuzzer executable searches
-# for failing ones: hashtables_fuzz -max_total_time=600 <corpus directory>.
+# for failing ones: hashtables_fuzz -max_total_time=600 <corpus directory>. Both with the look-ahead thresholds of the
+# hash tables lowered (AMC_HASHTABLE_TEST_THRESHOLDS), which their tables of a few hundred elements then cross.
 add_unit_test(
   hashtables_fuzz_test
   hashtables_fuzz.cpp
   NO_GTEST
 )
 target_compile_features(hashtables_fuzz_test PRIVATE cxx_std_17)
+target_compile_definitions(hashtables_fuzz_test PRIVATE AMC_HASHTABLE_TEST_THRESHOLDS)
 
 if (AMC_ENABLE_FUZZING)
   if (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
@@ -175,7 +177,7 @@ if (AMC_ENABLE_FUZZING)
   target_include_directories(hashtables_fuzz PRIVATE ../include)
   target_link_libraries(hashtables_fuzz PRIVATE amc::amc)
   AmcSetProjectProperties(hashtables_fuzz)
-  target_compile_definitions(hashtables_fuzz PRIVATE AMC_FUZZ_LIBFUZZER)
+  target_compile_definitions(hashtables_fuzz PRIVATE AMC_FUZZ_LIBFUZZER AMC_HASHTABLE_TEST_THRESHOLDS)
   # with the sanitizers, as a failure is often a memory error rather than a difference with the model, and -O1 with the
   # assertions of the headers whatever the build type (-O0 makes fuzzing much slower)
   set(AMC_FUZZ_SANITIZERS -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)

@@ -101,6 +101,12 @@ struct TestAccess {
     return Table::kClearsByElement;
   }
 
+  /// Whether a 'Table' stores the hashes of its heap elements next to them (see HashTable::kCacheHash).
+  template <class Table>
+  static constexpr bool StoresHashes() noexcept {
+    return Table::kCacheHash;
+  }
+
   /// Whether the byte at 'p' is poisoned for AddressSanitizer (false without it).
   static bool Poisoned([[maybe_unused]] const void* p) {
 #ifdef AMC_TEST_ASAN
@@ -256,8 +262,7 @@ struct TestAccess {
     /// No [[maybe_unused]] before 'moves': older GCC versions reject attributes at the start of constructor parameters.
     explicit ChecksMoves(Moves moves) noexcept {
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
-      static constexpr ChecksPolicy kPolicies[] = {ChecksPolicy::kSometimes, ChecksPolicy::kNever,
-                                                   ChecksPolicy::kAlways};
+      static constexpr ChecksPolicy kPolicies[]{ChecksPolicy::kSometimes, ChecksPolicy::kNever, ChecksPolicy::kAlways};
       _old = std::exchange(checksPolicy, kPolicies[static_cast<int>(moves)]);
 #else
       static_cast<void>(moves);

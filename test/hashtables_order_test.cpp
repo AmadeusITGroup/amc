@@ -764,7 +764,7 @@ TEST(HashTableTest, PoursBetweenTablesSharingASalt) {
   // an iteration or a lookup) are counted from the headers of their groups
   Flat src;
   fill(src, 0, 5000);
-  const std::ptrdiff_t positions[] = {0, 1, 7, 11, 12, 13, 100, 2500, 4999, 5000};
+  const std::ptrdiff_t positions[]{0, 1, 7, 11, 12, 13, 100, 2500, 4999, 5000};
   for (const std::ptrdiff_t from : positions) {
     for (const std::ptrdiff_t to : positions) {
       if (from > to) {

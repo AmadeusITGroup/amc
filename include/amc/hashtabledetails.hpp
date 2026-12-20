@@ -533,7 +533,7 @@ class alignas(16) Group {
 inline constexpr std::uint8_t kAliveByte = 1;
 inline constexpr std::uint8_t kEndByte = 2;
 /// The occupancy bytes of a new last position: the element, then the end sentinel.
-inline constexpr std::uint8_t kAliveEndBytes[2] = {kAliveByte, kEndByte};
+inline constexpr std::uint8_t kAliveEndBytes[]{kAliveByte, kEndByte};
 
 /// Distance from a zero occupancy byte 'pByte' to the next non-zero byte (element or kEndByte). Scans 8-byte-aligned
 /// words: occupancy arrays are 8-byte aligned and 8-byte padded, so aligning down stays strictly inside the array.
@@ -1564,13 +1564,25 @@ class TableBase {
   /// index rebuilds; erase(first, last), flat merges, operator== with stored hashes or flat; the other ones.
   static constexpr unsigned int kIndexLookAhead = 16;
   static_assert((kIndexLookAhead & (kIndexLookAhead - 1U)) == 0, "the rings of the look-aheads are masked");
+#ifndef AMC_HASHTABLE_TEST_THRESHOLDS
   static constexpr std::size_t kInsertLookAheadMinGroups = 1UL << 13U;
   static constexpr std::size_t kSearchLookAheadMinGroups = 1UL << 14U;
   static constexpr std::size_t kMergeLookAheadMinGroups = 1UL << 16U;
+#else
+  // Tests only (the differential test, see test/CMakeLists.txt), with the same definition in all the translation units
+  // of the program: the look-ahead loops, and the ones of indexAllElements, in tables of a few hundred elements.
+  static constexpr std::size_t kInsertLookAheadMinGroups = 32;
+  static constexpr std::size_t kSearchLookAheadMinGroups = 64;
+  static constexpr std::size_t kMergeLookAheadMinGroups = 128;
+#endif
 
   /// Indexes of at most this many groups are filled by stores of whole group headers (Group::setLane): consecutive
   /// elements often share a group there, and a header load cannot forward from the store of one of its bytes.
+#ifndef AMC_HASHTABLE_TEST_THRESHOLDS
   static constexpr std::size_t kHeaderStoreMaxGroups = 256;
+#else
+  static constexpr std::size_t kHeaderStoreMaxGroups = 4;
+#endif
 
   /// Dense clear() removes elements one by one when groups per element exceed this ratio, avoiding a full memset.
   static constexpr std::size_t kClearByElementGroups = 16;

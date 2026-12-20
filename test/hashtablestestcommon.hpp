@@ -619,7 +619,7 @@ void CheckDenseIterationOrder(std::uint32_t seed) {
           // a lower maximum load factor may rebuild the index (if it holds all the keys with it)
           const bool holdsAllKeysAtHalf =
               static_cast<std::size_t>(t.max_bucket_count()) / 2U > static_cast<std::size_t>(maxKey);
-          const float loadFactors[] = {0.75F, 0.8125F, 0.875F, holdsAllKeysAtHalf ? 0.5F : 0.75F};
+          const float loadFactors[]{0.75F, 0.8125F, 0.875F, holdsAllKeysAtHalf ? 0.5F : 0.75F};
           t.max_load_factor(loadFactors[random(4)]);
           break;
         }
