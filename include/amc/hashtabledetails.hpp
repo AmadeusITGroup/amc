@@ -1013,7 +1013,8 @@ class HashIterator : private IteratorLanes<kFlat> {
         full = (*reinterpret_cast<const Group*>(pGroup)).matchFull();
       }
 
-      const unsigned int next = FirstLane(full);
+      // Not FirstLane: Clang would keep its assembly, and the scan, when the result of erase(it) is discarded.
+      const unsigned int next = static_cast<unsigned int>(CountTrailingZeros(full)) / kLaneStride;
 
       _pByte = pGroup + next;
       _pSlot = *_pByte == kFlatEndByte ? nullptr : pRow + next;
