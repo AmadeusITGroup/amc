@@ -1203,6 +1203,94 @@ TEST(HashTableTest, BracedListAssignmentsInPlace) {
   CheckBracedListAssignmentsInPlace<FlatHashMap<int, ComplexTriviallyRelocatableType>>();
 }
 
+namespace {
+// The mapped values which move without exception are moved, not copied, even if the key is const in the element (their
+// pair is not a standard layout type): the references to the elements of the inner containers stay valid.
+template <class MapType>
+void CheckMappedValuesMove() {
+  using Inner = typename MapType::mapped_type;
+  MapType m;
+  std::vector<const void*> addresses;
+  constexpr int kNbElements = 100;
+  const auto add = [&](int i) {
+    Inner& inner = m[Make<std::string>(i)];
+    inner.emplace(i, Make<std::string>(i));
+    addresses.push_back(std::addressof(*inner.begin()));
+  };
+  const auto check = [&](MapType& map) {
+    ASSERT_EQ(map.size(), addresses.size());
+    for (std::size_t i = 0; i < addresses.size(); ++i) {
+      const Inner& inner = map.at(Make<std::string>(static_cast<int>(i)));
+      ASSERT_EQ(std::addressof(*inner.begin()), addresses[i]) << i;
+      ASSERT_EQ(inner.begin()->second, Make<std::string>(static_cast<int>(i)));
+    }
+    CheckLookups(map);
+  };
+  for (int i = 0; i < kNbElements; ++i) {
+    add(i);
+    if (i < 10) {
+      check(m);
+    }
+  }
+  check(m);
+  m.reserve(1000);
+  m.rehash(0);
+  check(m);
+  auto node = m.extract(Make<std::string>(3));
+  ASSERT_FALSE(node.empty());
+  EXPECT_TRUE(m.insert(std::move(node)).inserted);
+  check(m);
+  MapType other;
+  other.try_emplace("other");
+  other.merge(m);
+  EXPECT_TRUE(m.empty());
+  EXPECT_EQ(other.erase("other"), 1U);
+  check(other);
+  // an element built from another one of the table, when it grows
+  MapType copies;
+  copies[Make<std::string>(0)].emplace(0, Make<std::string>(0));
+  for (int i = 1; i < 40; ++i) {
+    copies.try_emplace(Make<std::string>(i), copies.at(Make<std::string>(i - 1)));
+    ASSERT_EQ(copies.at(Make<std::string>(i)).at(0), Make<std::string>(0));
+    ASSERT_EQ(copies.at(Make<std::string>(i - 1)).at(0), Make<std::string>(0));
+  }
+}
+}  // namespace
+
+TEST(HashTableTest, MappedValuesMoveOnGrowth) {
+  CheckMappedValuesMove<HashMap<std::string, HashMap<int, std::string>>>();
+  CheckMappedValuesMove<SmallHashMap<std::string, HashMap<int, std::string>, 4>>();
+  if constexpr (std::is_nothrow_move_constructible<std::map<int, std::string>>::value) {  // not with MSVC
+    CheckMappedValuesMove<HashMap<std::string, std::map<int, std::string>>>();
+    CheckMappedValuesMove<SmallHashMap<std::string, std::map<int, std::string>, 4>>();
+  }
+}
+
+namespace {
+// std::is_copy_constructible is true for the inner maps, but their copy does not compile.
+template <class MapType>
+void CheckMapsOfMoveOnlyValues() {
+  MapType a;
+  for (int i = 0; i < 20; ++i) {
+    a[Make<std::string>(i)].emplace(i, std::make_unique<int>(i));
+  }
+  MapType b;
+  b.merge(a);
+  EXPECT_TRUE(a.empty());
+  a = std::move(b);
+  const MapType c(std::move(a), typename MapType::allocator_type());
+  ASSERT_EQ(c.size(), 20U);
+  for (int i = 0; i < 20; ++i) {
+    EXPECT_EQ(*c.at(Make<std::string>(i)).at(i), i);
+  }
+}
+}  // namespace
+
+TEST(HashTableTest, MapsOfMoveOnlyValues) {
+  CheckMapsOfMoveOnlyValues<HashMap<std::string, HashMap<int, std::unique_ptr<int>>>>();
+  CheckMapsOfMoveOnlyValues<SmallHashMap<std::string, HashMap<int, std::unique_ptr<int>>, 4>>();
+}
+
 TEST(HashTableTest, BracedListAssignments) {
   CheckBracedListAssignments<HashMap<int, ThrowingMoveType>>();
   CheckBracedListAssignments<SmallHashMap<int, ThrowingMoveType, 8>>();

@@ -315,7 +315,7 @@ class AMC_EMPTY_BASES HashTable
     if (AllocatorsEqual(this->alloc(), o.alloc())) {
       stealOrMoveFrom(o);
       AMC_HASHTABLE_CHECKS(takeReservationFrom(o));
-    } else {
+    } else if constexpr (!AllocTraits::is_always_equal::value) {
       moveElementsFrom(o);
     }
   }
@@ -1835,6 +1835,39 @@ class AMC_EMPTY_BASES HashTable
 
   void destroyElement(SlotT& s) noexcept { AllocTraits::destroy(this->alloc(), std::addressof(s.e.mut)); }
 
+  /// Moves 'src' into 'dst', copying it (or only its key, see MovesWithKeyCopy) if its move may throw.
+  template <class SourceSlot>
+  void constructMoved(SlotT& dst, SourceSlot& src) {
+    if constexpr (hash_details::MovesWithKeyCopy<Key, T>()) {
+      constructElement(dst, std::piecewise_construct, std::forward_as_tuple(std::as_const(src.e.mut.first)),
+                       std::forward_as_tuple(std::move(src.e.mut.second)));
+    } else {
+      constructElement(dst, std::move_if_noexcept(src.e.mut));
+    }
+  }
+
+  /// Reverts constructMoved.
+  template <class SourceSlot>
+  void undoMove(SlotT& dst, [[maybe_unused]] SourceSlot& src) noexcept {
+    if constexpr (hash_details::MovesWithKeyCopy<Key, T>()) {
+      T* const pMapped = std::addressof(src.e.mut.second);
+      pMapped->~T();
+      ::new (static_cast<void*>(pMapped)) T(std::move(dst.e.mut.second));
+    }
+    destroyElement(dst);
+  }
+
+  /// undoMove for the 'nbMoved' first elements, moved without the holes.
+  void undoCompactingMoves(SlotT* pNewSlots, SizeType nbMoved, SlotT* pOldSlots,
+                           const std::uint8_t* pOldAlive) noexcept {
+    for (SizeType pos = 0, nbUndone = 0; nbUndone < nbMoved; ++pos, ++nbUndone) {
+      if (pOldAlive[pos] == 0) {
+        pos += static_cast<SizeType>(hash_details::SkipHoles(pOldAlive + pos));
+      }
+      undoMove(pNewSlots[nbUndone], pOldSlots[pos]);
+    }
+  }
+
   /// Relocates the element from 'src' to empty slot 'dst' (preserving cached hash), leaving 'src' empty.
   void relocateElement(SlotT& dst, SlotT& src) {
     if constexpr (Relocatable()) {
@@ -1842,7 +1875,7 @@ class AMC_EMPTY_BASES HashTable
                                   static_cast<const void*>(std::addressof(src.e)), sizeof(src.e));
       AMC_ASAN_ANNOTATE(hash_details::ReannotateElements(std::addressof(dst), &hash_details::kEndByte, 1U));
     } else {
-      constructElement(dst, std::move_if_noexcept(src.e.mut));
+      constructMoved(dst, src);
       destroyElement(src);
     }
     if constexpr (kCacheHash) {
@@ -2465,6 +2498,11 @@ class AMC_EMPTY_BASES HashTable
     return pSlot;
   }
 
+  /// Whether a growth builds the new element in the new storage: relocating it from aside could throw too late.
+  static constexpr bool BuildsOnGrowth() noexcept {
+    return hash_details::CopiesOnGrowth<Key, T, kFlat>() || (!kFlat && hash_details::MovesWithKeyCopy<Key, T>());
+  }
+
   static constexpr SizeType SmallGrowthCapacity() noexcept { return SizeBase::SmallGrowthCapacity(N); }
 
   std::size_t smallGrowthGroupCount() const {
@@ -2501,11 +2539,16 @@ class AMC_EMPTY_BASES HashTable
       AMC_TRY {
         for (; pos < endPos; ++pos) {
           if (pOldAlive[pos] != 0) {
-            constructElement(pNewSlots[pos], std::move_if_noexcept(pOldSlots[pos].e.mut));
+            constructMoved(pNewSlots[pos], pOldSlots[pos]);
             if constexpr (kCacheHash) {
               pNewSlots[pos].hash = pOldSlots[pos].hash;
             }
           } else {
+            if constexpr (kPlacedFirst) {
+              if (placeNew.holds(pos)) {
+                continue;
+              }
+            }
             AMC_HASHTABLE_SET_LINK(pNewSlots[pos], AMC_HASHTABLE_LINK_OF(pOldSlots[pos]));
           }
         }
@@ -2515,7 +2558,7 @@ class AMC_EMPTY_BASES HashTable
       } AMC_CATCH_ALL {
         for (SizeType done = 0; done < pos; ++done) {
           if (pOldAlive[done] != 0) {
-            destroyElement(pNewSlots[done]);
+            undoMove(pNewSlots[done], pOldSlots[done]);
           }
         }
         if constexpr (kPlacedFirst) {
@@ -2667,7 +2710,7 @@ class AMC_EMPTY_BASES HashTable
     AMC_ASAN_ANNOTATE(poisonFreeSlots());
   }
 
-  template <class Build>
+  template <bool kFromTable, class Build>
   SlotT* relocateBuildingForChecks(Build& build) {
     const bool isHole = this->_freeHead != kNone;
     const FreePosition fp{isHole ? this->_freeHead : this->_end,
@@ -2675,7 +2718,7 @@ class AMC_EMPTY_BASES HashTable
     const SizeType cap = heap().cap;
     SlotT* const pNewSlots = allocateStorage(cap);
 
-    moveStorageTo(pNewSlots, cap, [&](SlotT* pSlots) { build(pSlots[fp.pos]); });
+    placeBuilt<kFromTable>(fp.pos, build, [&](const auto& placeNew) { moveStorageTo(pNewSlots, cap, placeNew); });
     deallocateStorage(heap().pSlots, cap);
     heap().pSlots = pNewSlots;
     commitFreePosition(fp);
@@ -2906,9 +2949,19 @@ class AMC_EMPTY_BASES HashTable
       ++next;
       const bool wasIndexed = !isSmall();
       if constexpr (hash_details::CopiesKeyOut<Key, T>()) {
-        insertAbsentGrowingFirst([&] { return wasIndexed ? found.second : hashOf(key); }, std::piecewise_construct,
-                                 std::forward_as_tuple(std::as_const(pSourceSlot->e.mut.first)),
-                                 std::forward_as_tuple(std::move(pSourceSlot->e.mut.second)));
+        bool copies = false;
+        if constexpr (!AllocTraits::is_always_equal::value && std::is_copy_constructible<MutableT<>>::value) {
+          copies = !AllocatorsEqual(this->alloc(), src.alloc());  // moving the mapped value may then throw
+          if (copies) {
+            insertAbsentGrowingFirst([&] { return wasIndexed ? found.second : hashOf(key); },
+                                     std::as_const(pSourceSlot->e.mut));
+          }
+        }
+        if (!copies) {
+          insertAbsentGrowingFirst([&] { return wasIndexed ? found.second : hashOf(key); }, std::piecewise_construct,
+                                   std::forward_as_tuple(std::as_const(pSourceSlot->e.mut.first)),
+                                   std::forward_as_tuple(std::move(pSourceSlot->e.mut.second)));
+        }
       } else if constexpr (hash_details::MovesKeyOut<Key, T>()) {
         bool hashing = false;
         AMC_TRY {
@@ -3012,6 +3065,8 @@ class AMC_EMPTY_BASES HashTable
     }
 
     struct Filler : PlacedFirst {
+      bool holds(SizeType /*pos*/) const noexcept { return false; }  // after the last position
+
       void fill(SlotT* pSlots) {
         std::size_t nbBuilt = 0;
         AMC_TRY {
@@ -3340,11 +3395,13 @@ class AMC_EMPTY_BASES HashTable
           if constexpr (Relocatable()) {
             relocateElement(pInl[nbMoved], pHeap[pos]);
           } else {
-            constructElement(pInl[nbMoved], std::move_if_noexcept(pHeap[pos].e.mut));
+            constructMoved(pInl[nbMoved], pHeap[pos]);
           }
         }
       } AMC_CATCH_ALL {
-        amc::for_each_n(pInl, nbMoved, [this](SlotT& elem) { destroyElement(elem); });
+        if constexpr (!Relocatable()) {
+          undoCompactingMoves(pInl, nbMoved, pHeap, pHeapAlive);
+        }
         startHeapStorage(heapStorage);
         if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
           clear();
@@ -3398,7 +3455,7 @@ class AMC_EMPTY_BASES HashTable
           if constexpr (Relocatable()) {
             relocateElement(pNewSlots[nbMoved], pOldSlots[pos]);
           } else {
-            constructElement(pNewSlots[nbMoved], std::move_if_noexcept(pOldSlots[pos].e.mut));
+            constructMoved(pNewSlots[nbMoved], pOldSlots[pos]);
             if constexpr (kCacheHash) {
               pNewSlots[nbMoved].hash = pOldSlots[pos].hash;
             }
@@ -3406,7 +3463,7 @@ class AMC_EMPTY_BASES HashTable
         }
       } AMC_CATCH_ALL {
         if constexpr (!Relocatable()) {
-          amc::for_each_n(pNewSlots, nbMoved, [this](SlotT& elem) { destroyElement(elem); });
+          undoCompactingMoves(pNewSlots, nbMoved, pOldSlots, pOldAlive);
         }
         if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
           clear();
@@ -4128,14 +4185,37 @@ class AMC_EMPTY_BASES HashTable
     return pSlot;
   }
 
+  /// Calls 'place' with the moveStorageTo callback building the new element at 'pos': after the other ones, or before
+  /// if they move and it may be built from one of them (kFromTable).
+  template <bool kFromTable, class Build, class Place>
+  void placeBuilt(SizeType pos, Build& build, Place place) {
+    if constexpr (kFromTable && hash_details::MovesWithKeyCopy<Key, T>()) {
+      struct BuiltFirst : PlacedFirst {
+        bool holds(SizeType p) const noexcept { return p == newPos; }
+        void fill(SlotT* pSlots) const { (*pBuild)(pSlots[newPos]); }
+        void undo(SlotT* pSlots) const noexcept { pTable->destroyElement(pSlots[newPos]); }
+
+        HashTable* pTable;
+        Build* pBuild;
+        SizeType newPos;
+      };
+      place(BuiltFirst{{}, this, &build, pos});
+    } else {
+      place([&build, pos](SlotT* pSlots) { build(pSlots[pos]); });
+    }
+  }
+
   /// Grows (or relocates for checks) and constructs the new element in place before destroying old elements.
-  template <class Build>
+  /// kFromTable: 'build' may read elements of this table.
+  template <bool kFromTable, class Build>
   AMC_HASHTABLE_NOINLINE SlotT* growAndBuild(std::uint64_t h, Build build) {
     SlotT* pSlot = nullptr;
     if constexpr (N > 0) {
       if (isSmall()) {
         const SizeType pos = this->_end;
-        leaveSmall(SmallGrowthCapacity(), smallGrowthGroupCount(), [&](SlotT* pSlots) { build(pSlots[pos]); });
+        const std::size_t nbGroups = smallGrowthGroupCount();
+        placeBuilt<kFromTable>(pos, build,
+                               [&](const auto& placeNew) { leaveSmall(SmallGrowthCapacity(), nbGroups, placeNew); });
         pSlot = heap().pSlots + pos;
         commitFreePosition(FreePosition{pos, kNone, false});
         AMC_ASAN_ANNOTATE(poisonFreeSlots());
@@ -4143,7 +4223,7 @@ class AMC_EMPTY_BASES HashTable
     }
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
     if (pSlot == nullptr && !needsGrowth()) {
-      pSlot = relocateBuildingForChecks(build);
+      pSlot = relocateBuildingForChecks<kFromTable>(build);
     }
 #endif
     if (pSlot == nullptr) {
@@ -4154,7 +4234,8 @@ class AMC_EMPTY_BASES HashTable
       IndexGuard indexGuard(*this, nbGroups != 0 ? buildIndex(nbGroups) : nullptr, nbGroups);
       if (this->_freeHead == kNone && this->_end == heap().cap) {
         const SizeType pos = this->_end;
-        growStorage(NextCapacity(heap().cap), [&](SlotT* pSlots) { build(pSlots[pos]); });
+        placeBuilt<kFromTable>(pos, build,
+                               [&](const auto& placeNew) { growStorage(NextCapacity(heap().cap), placeNew); });
         pSlot = heap().pSlots + pos;
         commitFreePosition(FreePosition{pos, kNone, false});
         AMC_ASAN_ANNOTATE(poisonFreeSlots());
@@ -4195,8 +4276,8 @@ class AMC_EMPTY_BASES HashTable
         }
         drawSmallSalt();
         const std::uint64_t h = hashFn();
-        if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
-          return growAndBuild(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
+        if constexpr (BuildsOnGrowth()) {
+          return growAndBuild<false>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
         } else if constexpr (kBuildsNothrow) {
           regrowIndex(smallGrowthGroupCount());
           return insertAbsentNoGrowth(h, std::forward<Args>(args)...);
@@ -4207,8 +4288,8 @@ class AMC_EMPTY_BASES HashTable
     }
     const std::uint64_t h = hashFn();
     if (needsGrowth() AMC_HASHTABLE_CHECKS(|| movesForChecks(h))) {
-      if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
-        return growAndBuild(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
+      if constexpr (BuildsOnGrowth()) {
+        return growAndBuild<false>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
       } else if constexpr (kBuildsNothrow) {
         grow();
       } else {
@@ -4409,8 +4490,8 @@ class AMC_EMPTY_BASES HashTable
 
   template <class... Args>
   AMC_HASHTABLE_INLINE SlotT* insertGrowingInline(std::uint64_t h, Args&&... args) {
-    if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
-      return growAndBuild(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
+    if constexpr (BuildsOnGrowth()) {
+      return growAndBuild<true>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
     } else {
       SlotT aside;
       constructElement(aside, std::forward<Args>(args)...);
@@ -4538,9 +4619,8 @@ class AMC_EMPTY_BASES HashTable
         }
         drawSmallSalt();
         const std::uint64_t h = hashOf(key);
-        if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
-          SlotT* pSlot =
-              growAndBuild(h, [&](SlotT& dst) { constructElement(dst, static_cast<const MutableT<>&>(aside.e.mut)); });
+        if constexpr (BuildsOnGrowth()) {
+          SlotT* pSlot = growAndBuild<false>(h, [&](SlotT& dst) { constructMoved(dst, aside); });
           return {iteratorTo(pSlot), true};
         } else {
           regrowIndex(smallGrowthGroupCount());
@@ -4557,9 +4637,8 @@ class AMC_EMPTY_BASES HashTable
     }
 
     if (needsGrowth() AMC_HASHTABLE_CHECKS(|| movesForChecks(h))) {
-      if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
-        SlotT* pSlot =
-            growAndBuild(h, [&](SlotT& dst) { constructElement(dst, static_cast<const MutableT<>&>(aside.e.mut)); });
+      if constexpr (BuildsOnGrowth()) {
+        SlotT* pSlot = growAndBuild<false>(h, [&](SlotT& dst) { constructMoved(dst, aside); });
         return {iteratorTo(pSlot), true};
       } else {
         grow();
@@ -5329,9 +5408,11 @@ class AMC_EMPTY_BASES HashTable
   /// Moves elements one by one from 'o' (unequal non-propagating allocators), clearing 'o' afterwards or on corruption.
   void moveElementsFrom(HashTable& o) {
     AMC_TRY {
+      // not constructMoved: with another allocator, undoMove may throw
       copyElementsFrom(o, [](SlotT& s) -> decltype(auto) { return std::move_if_noexcept(s.e.mut); });
     } AMC_CATCH_ALL {
-      if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
+      if constexpr (hash_details::MovesMayCorrupt<Key, T>() ||
+                    (hash_details::MovesWithKeyCopy<Key, T>() && !std::is_copy_constructible<MutableT<>>::value)) {
         o.clear();
       }
       AMC_RETHROW;
@@ -5392,7 +5473,7 @@ class AMC_EMPTY_BASES HashTable
         AMC_TRY {
           for (; pos < endPos; ++pos) {
             if (pSrcAlive[pos] != 0) {
-              constructElement(pSlots[pos], std::move_if_noexcept(pSrcSlots[pos].e.mut));
+              constructMoved(pSlots[pos], pSrcSlots[pos]);
             } else {
               AMC_HASHTABLE_SET_LINK(pSlots[pos], AMC_HASHTABLE_LINK_OF(pSrcSlots[pos]));
             }
@@ -5400,7 +5481,7 @@ class AMC_EMPTY_BASES HashTable
         } AMC_CATCH_ALL {
           for (SizeType done = 0; done < pos; ++done) {
             if (pSrcAlive[done] != 0) {
-              destroyElement(pSlots[done]);
+              undoMove(pSlots[done], pSrcSlots[done]);
             }
           }
           AMC_ASAN_ANNOTATE(poisonInline());

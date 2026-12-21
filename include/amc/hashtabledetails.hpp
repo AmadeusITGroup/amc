@@ -787,20 +787,33 @@ constexpr bool CanReallocate() noexcept {
   return !kFlat && ElementsRelocatable<Key, T>::value && vec::has_reallocate<SlotAlloc>::value;
 }
 
+/// True for map elements whose key is copied (its move may throw) and mapped value moved (it cannot throw, so that
+/// undoMove can give it back): the strong guarantee without copying mapped values.
+template <class Key, class T>
+constexpr bool MovesWithKeyCopy() noexcept {
+  if constexpr (std::is_void<T>::value || std::is_const<T>::value) {
+    return false;
+  } else {
+    return !ElementsRelocatable<Key, T>::value &&
+           !std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
+           std::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<Key>::value;
+  }
+}
+
 /// True when a throwing move cannot fall back to copying, so a failed relocation must clear the source.
 template <class Key, class T>
 constexpr bool MovesMayCorrupt() noexcept {
   using Mutable = typename MutableOf<Key, T>::type;
   return !ElementsRelocatable<Key, T>::value && !std::is_nothrow_move_constructible<Mutable>::value &&
-         !std::is_copy_constructible<Mutable>::value;
+         !std::is_copy_constructible<Mutable>::value && !MovesWithKeyCopy<Key, T>();
 }
 
-/// True when extracting/merging a non-copyable throwing-move map element can still copy its key to protect the index.
+/// True when extracting/merging a throwing-move map element copies its key (to protect the index) and moves its value.
 template <class Key, class T, class M = typename MutableOf<Key, T>::type>
 constexpr bool CopiesKeyOut() noexcept {
   if constexpr (!std::is_void<T>::value) {
-    return !std::is_nothrow_move_constructible<M>::value && !std::is_copy_constructible<M>::value &&
-           std::is_copy_constructible<Key>::value;
+    return !std::is_nothrow_move_constructible<M>::value && std::is_copy_constructible<Key>::value &&
+           (!std::is_copy_constructible<M>::value || MovesWithKeyCopy<Key, T>());
   } else {
     return false;
   }
@@ -828,7 +841,7 @@ template <class Key, class T, bool kFlat>
 constexpr bool CopiesOnGrowth() noexcept {
   using Mutable = typename MutableOf<Key, T>::type;
   return !kFlat && !ElementsRelocatable<Key, T>::value && !std::is_nothrow_move_constructible<Mutable>::value &&
-         std::is_copy_constructible<Mutable>::value;
+         std::is_copy_constructible<Mutable>::value && !MovesWithKeyCopy<Key, T>();
 }
 
 template <class SlotT>
@@ -1663,6 +1676,7 @@ class TableBase {
   }
 
   /// Marker base for moveStorageTo callbacks that construct new elements before relocating existing ones.
+  /// holds(pos): whether a new element fills the hole at 'pos'.
   struct PlacedFirst {};
 
   struct NoNewElement {
