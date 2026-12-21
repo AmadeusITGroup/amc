@@ -753,6 +753,67 @@ TEST(HashTableTest, BracedListsOfZerosAreNotIterators) {
   EXPECT_TRUE(pairs.empty());
 }
 
+// Two tables of the same salt with as many buckets: the destination grows once, before the elements which come in the
+// order of their home groups pile up in its first ones, but not for the elements it already has.
+TEST(HashTableTest, FlatTablesOfTheSameSaltGrowBeforeTheyMerge) {
+  using MapType = FlatHashMap<int, int, NothrowCountingHash<int>>;
+  constexpr int kNbElements = 4000;
+  for (const bool range : {false, true}) {
+    for (const bool sameKeys : {false, true}) {
+      MapType dst;
+      dst.reserve(kNbElements);
+      dst.try_emplace(-1, -1);
+      MapType src(dst);
+      while (dst.size() < 2U * kNbElements / 3U) {
+        dst.try_emplace(static_cast<int>(dst.size()), 1);
+      }
+      while (src.size() < kNbElements) {
+        src.try_emplace(static_cast<int>(src.size()) + (sameKeys ? 0 : 100000), 1);
+      }
+      if (sameKeys) {
+        dst = src;
+      }
+      const auto nbBuckets = dst.bucket_count();
+      ASSERT_EQ(src.bucket_count(), nbBuckets);
+      const auto oldSize = dst.size();
+      const auto newSize = sameKeys ? oldSize : oldSize + src.size() - 1U;
+      NothrowCountingHash<int>::NbCalls() = 0;
+      if (range) {
+        dst.insert(src.begin(), src.end());
+        // the keys of the range, the ones moved to the larger index, and the ones looked up to estimate the new size (a
+        // growth during the insertion would move as many elements as the smaller index holds)
+        EXPECT_LE(NothrowCountingHash<int>::NbCalls(), static_cast<int>(src.size() + oldSize) + 256);
+      } else {
+        dst.merge(src);
+        EXPECT_EQ(src.size(), sameKeys ? oldSize : 1U);
+      }
+      EXPECT_EQ(dst.size(), newSize);
+      EXPECT_EQ(dst.bucket_count(), sameKeys ? nbBuckets : 2U * nbBuckets);
+      CheckLookups(dst);
+    }
+  }
+}
+
+// A size type which is not std::uintmax_t, but as large
+TEST(HashTableTest, FlatTablesOfLargeSizeType) {
+  using SizeType =
+      std::conditional_t<std::is_same<std::uintmax_t, unsigned long>::value, unsigned long long, unsigned long>;
+  using MapType =
+      FlatHashMap<int, int, std::hash<int>, std::equal_to<int>, amc::allocator<std::pair<const int, int>>, SizeType>;
+  MapType src;
+  for (int i = 0; i < 2000; ++i) {
+    src.try_emplace(i, i);
+  }
+  MapType dst(src);
+  dst.erase(0);
+  dst.insert(src.begin(), src.end());
+  EXPECT_TRUE(dst == src);
+  dst.erase(1);
+  dst.merge(src);
+  EXPECT_EQ(dst.size(), 2000U);
+  EXPECT_EQ(src.size(), 1999U);
+}
+
 TEST(HashTableTest, MergeOfOtherTypes) {
   HashMap<int, int> m{{1, 1}, {2, 2}};
   SmallHashMap<int, int, 4, ConvHash, std::equal_to<int>, amc::allocator<std::pair<const int, int>>, uint16_t> small{
