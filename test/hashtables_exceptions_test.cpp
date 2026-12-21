@@ -1160,6 +1160,35 @@ static_assert(!std::is_copy_constructible<MoveOnlyThrowingType>::value &&
                   !is_trivially_relocatable<MoveOnlyThrowingType>::value,
               "");
 
+namespace {
+/// Trivially relocatable element which cannot be copied, whose moves may throw.
+struct RelocatableThrowingMove : MoveOnlyThrowingType {
+  using trivially_relocatable = std::true_type;
+  using MoveOnlyThrowingType::MoveOnlyThrowingType;
+};
+
+template <class SetType>
+void CheckFailedMergeIntoSetWithoutStorage() {
+  SetType src;
+  for (int i = 0; i < 8; ++i) {
+    src.emplace(i);
+  }
+  SetType dst;
+  ThrowingMoveType::NbMovesBeforeThrow() = 4;
+  EXPECT_THROW(dst.merge(src), MoveForbiddenException);
+  ThrowingMoveType::NbMovesBeforeThrow() = -1;
+  EXPECT_EQ(src.size() + dst.size(), 7U);  // only the element whose move threw is lost
+  CheckSetLookups(src);
+  CheckSetLookups(dst);
+}
+}  // namespace
+
+TEST(HashTableTest, FailedMergeIntoSetWithoutStorage) {
+  const hash_details::TestAccess::ChecksMoves noMoves(hash_details::TestAccess::Moves::kNever);
+  CheckFailedMergeIntoSetWithoutStorage<HashSet<RelocatableThrowingMove, ConvHash>>();
+  CheckFailedMergeIntoSetWithoutStorage<FlatHashSet<RelocatableThrowingMove, ConvHash>>();
+}
+
 // shrink_to_fit (an extension) of a HashMap whose keys are hashed again (they are not stored) and whose elements can
 // neither be copied nor moved without exception, with a hole or without (the elements keep their positions): the new
 // index is built first, nothing changed if the hash function throws then. If a move throws, the elements cannot be
