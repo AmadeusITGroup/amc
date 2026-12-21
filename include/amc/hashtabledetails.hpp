@@ -1070,6 +1070,17 @@ struct IsFlatTableIterator : std::false_type {};
 template <class SlotT, class Value, bool IsConst>
 struct IsFlatTableIterator<HashIterator<SlotT, Value, true, IsConst>> : std::true_type {};
 
+/// Functions of the aside tables of swapWithInline, never called: copying the ones of the user may throw.
+template <class Key>
+struct UnusedHash {
+  std::size_t operator()(const Key&) const noexcept { return 0; }
+};
+
+template <class Key>
+struct UnusedKeyEqual {
+  bool operator()(const Key&, const Key&) const noexcept { return false; }
+};
+
 /// EBO holder for Hash, KeyEqual and Alloc (falls back to a member for final or non-class types).
 template <class T, int kTag, bool kDerive = std::is_class_v<T> && !std::is_final_v<T>>
 class EboHolder : private T {
@@ -1646,8 +1657,6 @@ class TableBase {
 
   /// Marker base for moveStorageTo callbacks that construct new elements before relocating existing ones.
   struct PlacedFirst {};
-
-  struct MoveTag {};
 
   struct NoNewElement {
     template <class P>

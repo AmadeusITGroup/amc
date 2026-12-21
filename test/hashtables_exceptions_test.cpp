@@ -1108,6 +1108,41 @@ TEST(HashTableTest, FailedSwapOfInlineElements) {
 }
 
 namespace {
+/// Hash function whose swap cannot throw, unlike its copy.
+struct ThrowingCopyNothrowSwapHash : ThrowingCopyHash {
+  friend void swap(ThrowingCopyNothrowSwapHash&, ThrowingCopyNothrowSwapHash&) noexcept {}
+};
+}  // namespace
+
+// The swap of inline elements which are moved one by one does not copy the hash functions: it is noexcept as soon as
+// their swap is, even if their copy throws.
+TEST(HashTableTest, SwapDoesNotCopyTheFunctions) {
+  using MapType = SmallHashMap<NothrowMoveType, NothrowMoveType, 4, ThrowingCopyNothrowSwapHash>;
+  static_assert(amc::is_nothrow_swappable<MapType>::value, "");
+  for (const int nbOther : {0, 3, 20}) {
+    MapType lhs;
+    MapType rhs;
+    for (int i = 0; i < 3; ++i) {
+      lhs.try_emplace(NothrowMoveType(i), i);
+    }
+    for (int i = 0; i < nbOther; ++i) {
+      rhs.try_emplace(NothrowMoveType(100 + i), i);
+    }
+    ThrowingCopyHash::Throws() = true;
+    lhs.swap(rhs);
+    EXPECT_EQ(lhs.size(), static_cast<std::size_t>(nbOther));
+    EXPECT_EQ(rhs.size(), 3U);
+    rhs.swap(lhs);
+    ThrowingCopyHash::Throws() = false;
+    EXPECT_EQ(lhs.size(), 3U);
+    EXPECT_EQ(rhs.size(), static_cast<std::size_t>(nbOther));
+    CheckLookups(lhs);
+    CheckLookups(rhs);
+    EXPECT_EQ(lhs.at(NothrowMoveType(2)), 2);
+  }
+}
+
+namespace {
 /// Element which cannot be copied, whose moves may throw (see ThrowingMoveType::NbMovesBeforeThrow), after leaving -1
 /// in their source: a failed move changes the moved element, which cannot be copied instead.
 struct MoveOnlyThrowingType {
