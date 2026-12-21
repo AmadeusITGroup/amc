@@ -197,7 +197,7 @@ struct PmrVectors : FirstPmrVector {
 TEST(HashTableTest, FailedMergeOfUnequalAllocatorsKeepsTheElement) {
   using Alloc = std::pmr::polymorphic_allocator<std::pair<const std::string, PmrVectors>>;
   using MapType = HashMap<std::string, PmrVectors, std::hash<std::string>, std::equal_to<std::string>, Alloc>;
-  static_assert(hash_details::MovesWithKeyCopy<std::string, PmrVectors>(), "");
+  static_assert(hash_details::MovesWithKeyCopy<std::string, PmrVectors>::value, "");
   std::byte buffer[8192];
   int nbFailures = 0;
   for (std::size_t room = 64;; room += 64) {

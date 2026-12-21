@@ -790,42 +790,37 @@ constexpr bool CanReallocate() noexcept {
 /// True for map elements whose key is copied (its move may throw) and mapped value moved (it cannot throw, so that
 /// undoMove can give it back): the strong guarantee without copying mapped values.
 template <class Key, class T>
-constexpr bool MovesWithKeyCopy() noexcept {
-  if constexpr (std::is_void<T>::value || std::is_const<T>::value) {
-    return false;
-  } else {
-    return !ElementsRelocatable<Key, T>::value &&
-           !std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
-           std::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<Key>::value;
-  }
-}
+struct MovesWithKeyCopy
+    : std::bool_constant<!std::is_const<T>::value && !ElementsRelocatable<Key, T>::value &&
+                         !std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
+                         std::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<Key>::value> {};
+
+template <class Key>
+struct MovesWithKeyCopy<Key, void> : std::false_type {};
 
 /// True when a throwing move cannot fall back to copying, so a failed relocation must clear the source.
 template <class Key, class T>
-constexpr bool MovesMayCorrupt() noexcept {
-  using Mutable = typename MutableOf<Key, T>::type;
-  return !ElementsRelocatable<Key, T>::value && !std::is_nothrow_move_constructible<Mutable>::value &&
-         !std::is_copy_constructible<Mutable>::value && !MovesWithKeyCopy<Key, T>();
-}
+struct MovesMayCorrupt
+    : std::bool_constant<!ElementsRelocatable<Key, T>::value &&
+                         !std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
+                         !std::is_copy_constructible<typename MutableOf<Key, T>::type>::value &&
+                         !MovesWithKeyCopy<Key, T>::value> {};
 
 /// True when extracting/merging a throwing-move map element copies its key (to protect the index) and moves its value.
 template <class Key, class T, class M = typename MutableOf<Key, T>::type>
-constexpr bool CopiesKeyOut() noexcept {
-  if constexpr (!std::is_void<T>::value) {
-    return !std::is_nothrow_move_constructible<M>::value && std::is_copy_constructible<Key>::value &&
-           (!std::is_copy_constructible<M>::value || MovesWithKeyCopy<Key, T>());
-  } else {
-    return false;
-  }
-}
+struct CopiesKeyOut
+    : std::bool_constant<!std::is_nothrow_move_constructible<M>::value && std::is_copy_constructible<Key>::value &&
+                         (!std::is_copy_constructible<M>::value ||
+                          (!std::is_const<T>::value && std::is_nothrow_move_constructible<T>::value))> {};
+
+template <class Key, class M>
+struct CopiesKeyOut<Key, void, M> : std::false_type {};
 
 /// True when extracting/merging must move a non-copyable key and may throw afterwards (requiring erasure on failure).
 template <class Key, class T>
-constexpr bool MovesKeyOut() noexcept {
-  using Mutable = typename MutableOf<Key, T>::type;
-  return !std::is_nothrow_move_constructible<Mutable>::value && !std::is_copy_constructible<Mutable>::value &&
-         !CopiesKeyOut<Key, T, Mutable>();
-}
+struct MovesKeyOut : std::bool_constant<!std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
+                                        !std::is_copy_constructible<typename MutableOf<Key, T>::type>::value &&
+                                        !CopiesKeyOut<Key, T>::value> {};
 
 /// True when elements can be copied/moved as raw bytes with memcpy under this allocator.
 template <class Key, class T, class Alloc>
@@ -838,11 +833,11 @@ constexpr bool CopiesBytes() noexcept {
 /// True for dense elements copied on growth (cannot build aside and copy afterwards without weakening exception
 /// safety).
 template <class Key, class T, bool kFlat>
-constexpr bool CopiesOnGrowth() noexcept {
-  using Mutable = typename MutableOf<Key, T>::type;
-  return !kFlat && !ElementsRelocatable<Key, T>::value && !std::is_nothrow_move_constructible<Mutable>::value &&
-         std::is_copy_constructible<Mutable>::value && !MovesWithKeyCopy<Key, T>();
-}
+struct CopiesOnGrowth
+    : std::bool_constant<!kFlat && !ElementsRelocatable<Key, T>::value &&
+                         !std::is_nothrow_move_constructible<typename MutableOf<Key, T>::type>::value &&
+                         std::is_copy_constructible<typename MutableOf<Key, T>::type>::value &&
+                         !MovesWithKeyCopy<Key, T>::value> {};
 
 template <class SlotT>
 inline void ReannotateElements([[maybe_unused]] const SlotT* pSlots, [[maybe_unused]] const std::uint8_t* pAlive,

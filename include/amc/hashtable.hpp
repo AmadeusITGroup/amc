@@ -743,7 +743,7 @@ class AMC_EMPTY_BASES HashTable
     if (const SlotT* pHolder = slotHolding(pSrc)) {
       pSrc = growForHeldSource(source, pHolder);
     } else {
-      if constexpr (std::is_same<Source, HashTable>::value && MovesAtOnce()) {
+      if constexpr (std::is_same<Source, HashTable>::value && MovesAtOnce<>::value) {
         if (mergesAtOnce(source)) {
           moveElementsFrom(source);
           if constexpr (kSaltsHash) {
@@ -1834,7 +1834,7 @@ class AMC_EMPTY_BASES HashTable
   /// Moves 'src' into 'dst', copying it (or only its key, see MovesWithKeyCopy) if its move may throw.
   template <class SourceSlot>
   void constructMoved(SlotT& dst, SourceSlot& src) {
-    if constexpr (hash_details::MovesWithKeyCopy<Key, T>()) {
+    if constexpr (hash_details::MovesWithKeyCopy<Key, T>::value) {
       constructElement(dst, std::piecewise_construct, std::forward_as_tuple(std::as_const(src.e.mut.first)),
                        std::forward_as_tuple(std::move(src.e.mut.second)));
     } else {
@@ -1845,7 +1845,7 @@ class AMC_EMPTY_BASES HashTable
   /// Reverts constructMoved.
   template <class SourceSlot>
   void undoMove(SlotT& dst, [[maybe_unused]] SourceSlot& src) noexcept {
-    if constexpr (hash_details::MovesWithKeyCopy<Key, T>()) {
+    if constexpr (hash_details::MovesWithKeyCopy<Key, T>::value) {
       T* const pMapped = std::addressof(src.e.mut.second);
       pMapped->~T();
       ::new (static_cast<void*>(pMapped)) T(std::move(dst.e.mut.second));
@@ -2495,9 +2495,9 @@ class AMC_EMPTY_BASES HashTable
   }
 
   /// Whether a growth builds the new element in the new storage: relocating it from aside could throw too late.
-  static constexpr bool BuildsOnGrowth() noexcept {
-    return hash_details::CopiesOnGrowth<Key, T, kFlat>() || (!kFlat && hash_details::MovesWithKeyCopy<Key, T>());
-  }
+  template <class K = Key>
+  using BuildsOnGrowth = std::bool_constant<hash_details::CopiesOnGrowth<K, T, kFlat>::value ||
+                                            (!kFlat && hash_details::MovesWithKeyCopy<K, T>::value)>;
 
   static constexpr SizeType SmallGrowthCapacity() noexcept { return SizeBase::SmallGrowthCapacity(N); }
 
@@ -2561,7 +2561,7 @@ class AMC_EMPTY_BASES HashTable
           placeNew.undo(pNewSlots);
         }
         deallocateStorage(pNewSlots, newCap);
-        if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
+        if constexpr (hash_details::MovesMayCorrupt<Key, T>::value) {
           clear();
         }
         AMC_RETHROW;
@@ -2807,10 +2807,10 @@ class AMC_EMPTY_BASES HashTable
   }
 
   /// Whether merge() may move all the elements at once: with equal allocators, their moves cannot throw.
-  static constexpr bool MovesAtOnce() noexcept {
-    return N == 0 && std::is_empty<Hash>::value && std::is_empty<KeyEqual>::value &&
-           (hash_details::CopiesBytes<Key, T, Alloc>() || std::is_nothrow_move_constructible<MutableT<>>::value);
-  }
+  template <class K = Key>
+  using MovesAtOnce = std::bool_constant<N == 0 && std::is_empty<Hash>::value && std::is_empty<KeyEqual>::value &&
+                                         (hash_details::CopiesBytes<K, T, Alloc>() ||
+                                          std::is_nothrow_move_constructible<MutableT<K>>::value)>;
 
   /// Whether merge() moves 'source' at once with its layout: no storage here, no holes, not sparse.
   bool mergesAtOnce(const HashTable& source) const noexcept {
@@ -2819,8 +2819,12 @@ class AMC_EMPTY_BASES HashTable
         return false;
       }
     }
+    if constexpr (!hash_details::CopiesBytes<Key, T, Alloc>()) {
+      if (!AllocatorsEqual(this->alloc(), source.alloc())) {
+        return false;
+      }
+    }
     return !hasIndex() && _maxLoad == source._maxLoad &&
-           (hash_details::CopiesBytes<Key, T, Alloc>() || AllocatorsEqual(this->alloc(), source.alloc())) &&
            std::uintmax_t{source._size} * 4U > std::uintmax_t{source.heap().maxSize};
   }
 
@@ -2830,10 +2834,12 @@ class AMC_EMPTY_BASES HashTable
     constexpr unsigned int kRing = !kAhead ? 1U : (kFlat ? kIndexLookAhead : 2U * kIndexLookAhead);
     constexpr unsigned int kStage2 = kIndexLookAhead;
 
-    constexpr bool kCanReuseHash = kCacheHash && Source::kCacheHash &&
-                                   std::is_same<typename Source::hasher, Hash>::value && std::is_empty<Hash>::value;
+    // A type: in C++17, MSVC does not read a local constexpr variable in the 'if constexpr' of a generic lambda.
+    using CanReuseHash =
+        std::bool_constant<kCacheHash && Source::kCacheHash && std::is_same<typename Source::hasher, Hash>::value &&
+                           std::is_empty<Hash>::value>;
 
-    [[maybe_unused]] const bool reuseHash = kCanReuseHash && src.hasIndex() && hasIndex() && _salt == src._salt;
+    [[maybe_unused]] const bool reuseHash = CanReuseHash::value && src.hasIndex() && hasIndex() && _salt == src._salt;
     [[maybe_unused]] std::uint64_t hashes[kRing];
     [[maybe_unused]] unsigned int r = 0;
     [[maybe_unused]] unsigned int s = 0;
@@ -2854,7 +2860,7 @@ class AMC_EMPTY_BASES HashTable
           src.prefetchHome(hash_details::MixHash<Hash, Source::kFlat>(result, sourceSpread));
         }
       } else {
-        if constexpr (kCanReuseHash) {
+        if constexpr (CanReuseHash::value) {
           h = reuseHash ? slot.hash : hashWith(key, spread);
         } else {
           h = hashWith(key, spread);
@@ -2905,7 +2911,7 @@ class AMC_EMPTY_BASES HashTable
           }
         }
         found = {findInIndex<true>(HashedKey{key, h}, h).first, h};
-      } else if constexpr (kCanReuseHash) {
+      } else if constexpr (CanReuseHash::value) {
         if (reuseHash) {
           const std::uint64_t h = pSourceSlot->hash;
           found = {findInIndex(HashedKey{key, h}, h).first, h};
@@ -2924,7 +2930,7 @@ class AMC_EMPTY_BASES HashTable
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
       if (checksPending) {
         checksPending = false;
-        if constexpr (!hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
+        if constexpr (!hash_details::CopiesOnGrowth<Key, T, kFlat>::value) {
           if (movesForChecks(found.second) && !needsGrowth()) {
             relocateForChecks();
           }
@@ -2933,7 +2939,7 @@ class AMC_EMPTY_BASES HashTable
       }
 #endif
 
-      if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>()) {
+      if constexpr (hash_details::CopiesOnGrowth<Key, T, kFlat>::value) {
         if (_size != 0 && storageFull()) {
           mergeGrowingStorage(src, it, last);
           return;
@@ -2944,7 +2950,7 @@ class AMC_EMPTY_BASES HashTable
       auto next = it;
       ++next;
       const bool wasIndexed = !isSmall();
-      if constexpr (hash_details::CopiesKeyOut<Key, T>()) {
+      if constexpr (hash_details::CopiesKeyOut<Key, T>::value) {
         bool copies = false;
         if constexpr (!AllocTraits::is_always_equal::value && std::is_copy_constructible<MutableT<>>::value) {
           copies = !AllocatorsEqual(this->alloc(), src.alloc());  // moving the mapped value may then throw
@@ -2958,7 +2964,7 @@ class AMC_EMPTY_BASES HashTable
                                    std::forward_as_tuple(std::as_const(pSourceSlot->e.mut.first)),
                                    std::forward_as_tuple(std::move(pSourceSlot->e.mut.second)));
         }
-      } else if constexpr (hash_details::MovesKeyOut<Key, T>()) {
+      } else if constexpr (hash_details::MovesKeyOut<Key, T>::value) {
         bool hashing = false;
         AMC_TRY {
           insertAbsentGrowingFirst(
@@ -3399,7 +3405,7 @@ class AMC_EMPTY_BASES HashTable
           undoCompactingMoves(pInl, nbMoved, pHeap, pHeapAlive);
         }
         startHeapStorage(heapStorage);
-        if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
+        if constexpr (hash_details::MovesMayCorrupt<Key, T>::value) {
           clear();
         }
         AMC_RETHROW;
@@ -3435,7 +3441,7 @@ class AMC_EMPTY_BASES HashTable
     SlotT* const pNewSlots = storageGuard.pSlots;
     const SizeType size = _size;
 
-    // Index future positions before moving so a throwing hash leaves the table intact even when MovesMayCorrupt().
+    // Index future positions before moving so a throwing hash leaves the table intact even when MovesMayCorrupt.
     if (size == this->_end) {
       // No holes: the elements keep their positions, indexed and moved as by a growth.
       indexAllElements(true, pOldSlots, pOldAlive, indexGuard.pGroups, nbGroups - 1U);
@@ -3461,7 +3467,7 @@ class AMC_EMPTY_BASES HashTable
         if constexpr (!Relocatable()) {
           undoCompactingMoves(pNewSlots, nbMoved, pOldSlots, pOldAlive);
         }
-        if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
+        if constexpr (hash_details::MovesMayCorrupt<Key, T>::value) {
           clear();
         }
         AMC_RETHROW;
@@ -4220,7 +4226,7 @@ class AMC_EMPTY_BASES HashTable
   /// if they move and it may be built from one of them (kFromTable).
   template <bool kFromTable, class Build, class Place>
   void placeBuilt(SizeType pos, Build& build, Place place) {
-    if constexpr (kFromTable && hash_details::MovesWithKeyCopy<Key, T>()) {
+    if constexpr (kFromTable && hash_details::MovesWithKeyCopy<Key, T>::value) {
       struct BuiltFirst : PlacedFirst {
         bool holds(SizeType p) const noexcept { return p == newPos; }
         void fill(SlotT* pSlots) const { (*pBuild)(pSlots[newPos]); }
@@ -4307,7 +4313,7 @@ class AMC_EMPTY_BASES HashTable
         }
         drawSmallSalt();
         const std::uint64_t h = hashFn();
-        if constexpr (BuildsOnGrowth()) {
+        if constexpr (BuildsOnGrowth<>::value) {
           return growAndBuild<false>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
         } else if constexpr (kBuildsNothrow) {
           regrowIndex(smallGrowthGroupCount());
@@ -4319,7 +4325,7 @@ class AMC_EMPTY_BASES HashTable
     }
     const std::uint64_t h = hashFn();
     if (needsGrowth() AMC_HASHTABLE_CHECKS(|| movesForChecks(h))) {
-      if constexpr (BuildsOnGrowth()) {
+      if constexpr (BuildsOnGrowth<>::value) {
         return growAndBuild<false>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
       } else if constexpr (kBuildsNothrow) {
         grow();
@@ -4521,7 +4527,7 @@ class AMC_EMPTY_BASES HashTable
 
   template <class... Args>
   AMC_HASHTABLE_INLINE SlotT* insertGrowingInline(std::uint64_t h, Args&&... args) {
-    if constexpr (BuildsOnGrowth()) {
+    if constexpr (BuildsOnGrowth<>::value) {
       return growAndBuild<true>(h, [&](SlotT& s) { constructElement(s, std::forward<Args>(args)...); });
     } else {
       SlotT aside;
@@ -4650,7 +4656,7 @@ class AMC_EMPTY_BASES HashTable
         }
         drawSmallSalt();
         const std::uint64_t h = hashOf(key);
-        if constexpr (BuildsOnGrowth()) {
+        if constexpr (BuildsOnGrowth<>::value) {
           SlotT* pSlot = growAndBuild<false>(h, [&](SlotT& dst) { constructMoved(dst, aside); });
           return {iteratorTo(pSlot), true};
         } else {
@@ -4668,7 +4674,7 @@ class AMC_EMPTY_BASES HashTable
     }
 
     if (needsGrowth() AMC_HASHTABLE_CHECKS(|| movesForChecks(h))) {
-      if constexpr (BuildsOnGrowth()) {
+      if constexpr (BuildsOnGrowth<>::value) {
         SlotT* pSlot = growAndBuild<false>(h, [&](SlotT& dst) { constructMoved(dst, aside); });
         return {iteratorTo(pSlot), true};
       } else {
@@ -4693,7 +4699,7 @@ class AMC_EMPTY_BASES HashTable
 
     const bool wasIndexed = !isSmall();
     SlotT* pSlot;
-    if constexpr (hash_details::CopiesKeyOut<Key, T, std::remove_reference_t<decltype(v)>>()) {
+    if constexpr (hash_details::CopiesKeyOut<Key, T, std::remove_reference_t<decltype(v)>>::value) {
       pSlot = insertAbsentGrowingFirst([&] { return wasIndexed ? found.second : hashOf(key); },
                                        std::piecewise_construct, std::forward_as_tuple(std::as_const(v.first)),
                                        std::forward_as_tuple(std::move(v.second)));
@@ -4856,10 +4862,12 @@ class AMC_EMPTY_BASES HashTable
       return;
     }
     // no look-ahead with a hash function which may throw
-    constexpr bool kHashesNothrow = kCacheHash || std::is_nothrow_invocable<const Hash&, const Key&>::value;
+    constexpr bool kHashesNothrow =
+        std::disjunction<std::bool_constant<kCacheHash>, std::is_nothrow_invocable<const Hash&, const Key&>>::value;
     bool freedLast;
-    if (kHashesNothrow && !isSmall() && groupCount() >= kMergeLookAheadMinGroups) {
-      freedLast = eraseDensePositionsIf<kHashesNothrow>(pred);
+    if constexpr (kHashesNothrow) {
+      freedLast = !isSmall() && groupCount() >= kMergeLookAheadMinGroups ? eraseDensePositionsIf<true>(pred)
+                                                                         : eraseDensePositionsIf<false>(pred);
     } else {
       freedLast = eraseDensePositionsIf<false>(pred);
     }
@@ -5137,10 +5145,10 @@ class AMC_EMPTY_BASES HashTable
   }
 
   void extractWith(node_type& nh, SlotT* pSlot, const EraseInfo& info) {
-    if constexpr (hash_details::CopiesKeyOut<Key, T>()) {
+    if constexpr (hash_details::CopiesKeyOut<Key, T>::value) {
       nh.emplace(this->alloc(), std::piecewise_construct, std::forward_as_tuple(std::as_const(pSlot->e.mut.first)),
                  std::forward_as_tuple(std::move(pSlot->e.mut.second)));
-    } else if constexpr (hash_details::MovesKeyOut<Key, T>()) {
+    } else if constexpr (hash_details::MovesKeyOut<Key, T>::value) {
       AMC_TRY {
         nh.emplace(this->alloc(), std::move(pSlot->e.mut));
       } AMC_CATCH_ALL {
@@ -5442,8 +5450,8 @@ class AMC_EMPTY_BASES HashTable
       // not constructMoved: with another allocator, undoMove may throw
       copyElementsFrom(o, [](SlotT& s) -> decltype(auto) { return std::move_if_noexcept(s.e.mut); });
     } AMC_CATCH_ALL {
-      if constexpr (hash_details::MovesMayCorrupt<Key, T>() ||
-                    (hash_details::MovesWithKeyCopy<Key, T>() && !std::is_copy_constructible<MutableT<>>::value)) {
+      if constexpr (hash_details::MovesMayCorrupt<Key, T>::value ||
+                    (hash_details::MovesWithKeyCopy<Key, T>::value && !std::is_copy_constructible<MutableT<>>::value)) {
         o.clear();
       }
       AMC_RETHROW;
@@ -5486,6 +5494,7 @@ class AMC_EMPTY_BASES HashTable
   template <class Source>
   void moveInlineFrom(Source& o) {
     if constexpr (N > 0) {
+      AMC_ASSUME(isSmall() && o.isSmall());
       SlotT* pSlots = elems();
       auto* pSrcSlots = o.elems();
 
@@ -5516,7 +5525,7 @@ class AMC_EMPTY_BASES HashTable
             }
           }
           AMC_ASAN_ANNOTATE(poisonInline());
-          if constexpr (hash_details::MovesMayCorrupt<Key, T>()) {
+          if constexpr (hash_details::MovesMayCorrupt<Key, T>::value) {
             o.clear();
           }
           AMC_RETHROW;
@@ -5569,7 +5578,7 @@ class AMC_EMPTY_BASES HashTable
   }
 
   /// Whether inserting 'count' elements of an initializer list after clear() cannot throw.
-  bool insertsNothrowInRoom(std::size_t count) const noexcept {
+  bool insertsNothrowInRoom([[maybe_unused]] std::size_t count) const noexcept {
     if constexpr (std::is_nothrow_copy_constructible<value_type>::value &&
                   hash_details::ConstructsInPlace<Alloc>::value &&
                   std::is_nothrow_invocable<const Hash&, const Key&>::value &&
@@ -5599,12 +5608,16 @@ class AMC_EMPTY_BASES HashTable
 
   /// Builds 'list' aside, then moves its elements into this storage, or takes the one built if that may throw.
   void assignAside(std::initializer_list<value_type> list) {
-    constexpr bool kReusesHash = kCacheHash && N == 0;
-    constexpr bool kMovesNothrow = std::is_nothrow_move_constructible<MutableT<>>::value &&
-                                   (kReusesHash || std::is_nothrow_invocable<const Hash&, const Key&>::value);
+    constexpr bool kReusesHash = std::conjunction<std::bool_constant<kCacheHash>, std::bool_constant<N == 0>>::value;
+    constexpr bool kMovesNothrow = std::conjunction<
+        std::is_nothrow_move_constructible<MutableT<>>,
+        std::disjunction<std::bool_constant<kReusesHash>, std::is_nothrow_invocable<const Hash&, const Key&>>>::value;
     HashTable aside(0, this->hashFn(), this->keyEq(), this->alloc());
     aside._maxLoad = _maxLoad;
-    const bool inPlace = kMovesNothrow && hasIndex() && list.size() <= assignedRoom();
+    bool inPlace = false;
+    if constexpr (kMovesNothrow) {
+      inPlace = hasIndex() && list.size() <= assignedRoom();
+    }
     if (inPlace) {
       aside._salt = _salt;  // for the same hashes
     } else if (hasIndex()) {
