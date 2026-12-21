@@ -160,16 +160,6 @@ class AMC_EMPTY_BASES HashTable
                          IsNotIterator<K&&>>,
       bool>;
 
-  HashTable(const HashTable& o, MoveTag)
-      : HashBase(o.hashFn()),
-        KeyEqualBase(o.keyEq()),
-        AllocBase(o.alloc()),
-        hash_details::MappedType<T>(),
-        TableBase(),
-        SizeBase(),
-        Dense(),
-        _salt(o._salt) {}
-
  public:
   using trivially_relocatable =
       std::bool_constant<hash_details::TableRelocatable<Key, T, Hash, KeyEqual, Alloc, N>::value>;
@@ -5372,10 +5362,12 @@ class AMC_EMPTY_BASES HashTable
     o.resetStorage();
   }
 
-  void moveInlineFrom(HashTable& o) {
+  /// Moves the inline elements of 'o' (whose functions may differ) into this empty inline table.
+  template <class Source>
+  void moveInlineFrom(Source& o) {
     if constexpr (N > 0) {
       SlotT* pSlots = elems();
-      SlotT* pSrcSlots = o.elems();
+      auto* pSrcSlots = o.elems();
 
       const std::uint8_t* pSrcAlive = o.aliveBytes();
       const SizeType endPos = o._end;
@@ -5551,13 +5543,15 @@ class AMC_EMPTY_BASES HashTable
     } else {
       // The inline elements go aside, into tables of their allocators, before these are exchanged: each element is
       // destroyed by the allocator which built it, also when a move throws (both tables are then emptied).
+      using AsideTable = HashTable<Key, T, hash_details::UnusedHash<Key>, hash_details::UnusedKeyEqual<Key>, Alloc,
+                                   SizeType, N, kFlat>;
       AMC_TRY {
         HashTable* pSmallOne = thisSmall ? this : &o;
         HashTable* pOther = thisSmall ? &o : this;
-        HashTable smallAside(*pSmallOne, MoveTag());
+        AsideTable smallAside(pSmallOne->alloc());
         smallAside.moveInlineFrom(*pSmallOne);
         if (thisSmall && otherSmall) {
-          HashTable otherAside(*pOther, MoveTag());
+          AsideTable otherAside(pOther->alloc());
           otherAside.moveInlineFrom(*pOther);
           swapAllocators(o);
           pSmallOne->moveInlineFrom(otherAside);
