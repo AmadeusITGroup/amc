@@ -4656,6 +4656,17 @@ class AMC_EMPTY_BASES HashTable
     const std::uint64_t spread = spreadSalt();
     const std::size_t endGroup = laneLast != 0U ? gLast + 1U : gLast;
 
+    // Keep _size in a local across byte writes (which alias this->_size) and write it back on exit or if Hash throws.
+    struct SizeGuard : hash_details::NonCopyable {
+      explicit SizeGuard(SizeType& dst) noexcept : target(dst), value(dst) {}
+
+      AMC_HASHTABLE_INLINE ~SizeGuard() { target = value; }
+
+      SizeType& target;
+      SizeType value;
+    };
+    SizeGuard sizeGuard(_size);
+
     for (std::size_t g = gFirst; g < endGroup; ++g) {
       LaneMask full = pGroups[g].matchFull();
 
@@ -4680,8 +4691,8 @@ class AMC_EMPTY_BASES HashTable
         const bool atHome = mask == 0 || (static_cast<std::size_t>(h) & mask) == g;
 
         destroyElement(pRow[lane]);
-        --_size;
-        if (atHome) {
+        --sizeGuard.value;
+        if (AMC_LIKELY(atHome)) {
           pGroups[g].bytes[lane] = 0;
         } else {
           uncommitIndexPos(indexPos, h);

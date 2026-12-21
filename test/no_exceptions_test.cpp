@@ -151,9 +151,9 @@ int main() {
   }
   amc::FlatHashMap<int, int> flatCopy(flatHashMap);
   erase_if(flatCopy, [](const std::pair<const int, int>& kv) { return kv.first % 2 == 0; });
+  flatCopy.erase(std::next(flatCopy.begin(), 5), std::next(flatCopy.begin(), 15));
   flatCopy.rehash(1000);
-  Check(flatCopy.size() == 50U && flatCopy.at(51) == 51 && !flatCopy.contains(50) && flatHashMap.size() == 100U,
-        "FlatHashMap");
+  Check(flatCopy.size() == 40U && !flatCopy.contains(50) && flatHashMap.size() == 100U, "FlatHashMap");
 #endif
 
   // An error which would throw aborts the program: the handler exits with the result of the checks above.
