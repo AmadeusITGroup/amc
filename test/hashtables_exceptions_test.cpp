@@ -1112,7 +1112,119 @@ namespace {
 struct ThrowingCopyNothrowSwapHash : ThrowingCopyHash {
   friend void swap(ThrowingCopyNothrowSwapHash&, ThrowingCopyNothrowSwapHash&) noexcept {}
 };
+
+// A failed assignment of a braced list changes nothing, whatever fails, and a successful one keeps the buckets, hence
+// the room given to reserve.
+template <class MapType>
+void CheckBracedListAssignments() {
+  using V = typename MapType::mapped_type;
+  const std::pair<const int, V> elems[] = {{100, V(1)}, {101, V(2)}, {102, V(3)}, {103, V(4)}, {104, V(5)}};
+  for (const int nbElements : {0, 3, 20}) {
+    for (const int reserved : {0, 100}) {
+      const auto pMap = std::make_unique<MapType>();  // on the heap, see FailedSwapOfInlineElements
+      MapType& m = *pMap;
+      m.reserve(SizeOf<MapType>(static_cast<std::size_t>(reserved)));
+      for (int i = 0; i < nbElements; ++i) {
+        m.try_emplace(i, i);
+      }
+      const auto nbBuckets = m.bucket_count();
+      for (int nbCopies = 5; nbCopies < 9; ++nbCopies) {  // the first ones build the list
+        ThrowingMoveType::NbCopiesBeforeThrow() = nbCopies;
+        EXPECT_THROW((m = {elems[0], elems[1], elems[2], elems[3], elems[4]}), CopyException);
+        ThrowingMoveType::NbCopiesBeforeThrow() = -1;
+        EXPECT_EQ(m.size(), static_cast<std::size_t>(nbElements));
+        EXPECT_EQ(m.bucket_count(), nbBuckets);
+        for (int i = 0; i < nbElements; ++i) {
+          EXPECT_EQ(m.at(i), i);
+        }
+      }
+      m = {elems[0], elems[1], elems[2], elems[3], elems[4], elems[0]};
+      EXPECT_EQ(m.size(), 5U);
+      EXPECT_EQ(m.at(104), 5);
+      EXPECT_GE(m.bucket_count(), nbBuckets);
+      CheckLookups(m);
+      if (reserved != 0) {
+        EXPECT_EQ(m.bucket_count(), nbBuckets);
+        const auto* const pFirst = std::addressof(m.at(100));
+        for (int i = 0; i < reserved - 5; ++i) {
+          m.try_emplace(i, i);
+        }
+        EXPECT_EQ(std::addressof(m.at(100)), pFirst);
+      }
+      const auto nbBucketsBefore = m.bucket_count();
+      m = {};
+      EXPECT_TRUE(m.empty());
+      EXPECT_EQ(m.bucket_count(), nbBucketsBefore);
+    }
+  }
+}
+
+// Copying an element may throw, but not moving it: a list which fits goes to the storage reserved.
+template <class MapType>
+void CheckBracedListAssignmentsInPlace() {
+  using K = typename MapType::key_type;
+  using V = typename MapType::mapped_type;
+  MapType m;
+  m.reserve(1000);
+  m.try_emplace(Make<K>(1), Make<V>(1));
+  const auto* const pElem = std::addressof(*m.begin());
+  const typename MapType::value_type elems[] = {{Make<K>(1), Make<V>(10)}, {Make<K>(2), Make<V>(20)}};
+  int& nbCopiesBeforeThrow = TypeStats::_stats._nbCopiesBeforeThrow;
+  int nbFailures = 0;
+  for (bool failed = true; failed; nbFailures += static_cast<int>(failed)) {
+    nbCopiesBeforeThrow = nbFailures;
+    try {
+      m = {elems[0], elems[1], elems[0]};
+      failed = false;
+    } catch (const CopyException&) {
+      ASSERT_EQ(m.size(), 1U);
+      ASSERT_EQ(std::addressof(*m.find(Make<K>(1))), pElem);
+      ASSERT_EQ(ToInt(pElem->second), 1);
+    }
+    nbCopiesBeforeThrow = -1;
+  }
+  EXPECT_GE(nbFailures, 5);  // 3 to build the list
+  EXPECT_EQ(m.size(), 2U);
+  EXPECT_EQ(ToInt(m.at(Make<K>(1))), 10);
+  EXPECT_EQ(ToInt(m.at(Make<K>(2))), 20);
+  CheckLookups(m);
+  m = {elems[0]};
+  EXPECT_EQ(m.size(), 1U);
+  EXPECT_EQ(std::addressof(*m.begin()), pElem);
+  CheckLookups(m);
+}
 }  // namespace
+
+TEST(HashTableTest, BracedListAssignmentsInPlace) {
+  using Complex = ComplexNonTriviallyRelocatableType;
+  CheckBracedListAssignmentsInPlace<HashMap<int, Complex>>();
+  CheckBracedListAssignmentsInPlace<HashMap<Complex, int, ConvHash>>();
+  CheckBracedListAssignmentsInPlace<SmallHashMap<int, Complex, 4>>();
+  CheckBracedListAssignmentsInPlace<FlatHashMap<int, ComplexTriviallyRelocatableType>>();
+}
+
+TEST(HashTableTest, BracedListAssignments) {
+  CheckBracedListAssignments<HashMap<int, ThrowingMoveType>>();
+  CheckBracedListAssignments<SmallHashMap<int, ThrowingMoveType, 8>>();
+  EXPECT_EQ(ThrowingMoveType::NbLive(), 0);
+
+  // nothing can throw and the list fits: in place, without allocation
+  HashMap<int, int> dense;
+  dense.reserve(10);
+  FlatHashMap<int, int> flat;
+  flat.reserve(10);
+  dense[1] = 1;
+  flat[1] = 1;
+  const auto* const pDense = std::addressof(*dense.begin());
+  dense = {{2, 2}, {3, 3}};
+  flat = {{2, 2}, {3, 3}};
+  EXPECT_EQ(std::addressof(*dense.begin()), pDense);
+  EXPECT_EQ(dense.size(), 2U);
+  EXPECT_EQ(flat.size(), 2U);
+  EXPECT_EQ(dense.at(3), 3);
+  EXPECT_EQ(flat.at(3), 3);
+  EXPECT_FALSE(dense.contains(1) || flat.contains(1));
+}
 
 // The swap of inline elements which are moved one by one does not copy the hash functions: it is noexcept as soon as
 // their swap is, even if their copy throws.

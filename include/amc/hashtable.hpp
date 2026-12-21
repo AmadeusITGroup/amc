@@ -340,9 +340,14 @@ class AMC_EMPTY_BASES HashTable
 
   ~HashTable() { destroyAndDeallocate(); }
 
+  /// Changes nothing if it throws. Keeps the buckets and the capacity.
   HashTable& operator=(std::initializer_list<value_type> list) {
-    clear();
-    insert(list.begin(), list.end());
+    if (list.size() == 0 || insertsNothrowInRoom(list.size())) {
+      clear();
+      insert(list.begin(), list.end());
+    } else {
+      assignAside(list);
+    }
     return *this;
   }
 
@@ -5449,6 +5454,70 @@ class AMC_EMPTY_BASES HashTable
 
     HashTable taken(std::move(o));  // the allocator of 'o' propagates or equals ours
     takeFrom<kPropagates>(taken);
+  }
+
+  /// Whether inserting 'count' elements of an initializer list after clear() cannot throw.
+  bool insertsNothrowInRoom(std::size_t count) const noexcept {
+    if constexpr (std::is_nothrow_copy_constructible<value_type>::value &&
+                  hash_details::ConstructsInPlace<Alloc>::value &&
+                  std::is_nothrow_invocable<const Hash&, const Key&>::value &&
+                  hash_details::KeyEqualNothrow<KeyEqual, Key>()) {
+#ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
+      return count <= _reserved;  // beyond, an insertion may allocate
+#else
+      return count <= assignedRoom();
+#endif
+    } else {
+      return false;
+    }
+  }
+
+  /// Number of elements which fit without growing after clear().
+  size_type assignedRoom() const noexcept {
+    if (!hasIndex()) {
+      return kInlineCapacity;
+    }
+    const SizeType maxSize = MaxSizeFor(groupCount(), _maxLoad);
+    if constexpr (kFlat) {
+      return maxSize;
+    } else {
+      return std::min(maxSize, heap().cap);
+    }
+  }
+
+  /// Builds 'list' aside, then moves its elements into this storage, or takes the one built if that may throw.
+  void assignAside(std::initializer_list<value_type> list) {
+    constexpr bool kReusesHash = kCacheHash && N == 0;
+    constexpr bool kMovesNothrow = std::is_nothrow_move_constructible<MutableT<>>::value &&
+                                   (kReusesHash || std::is_nothrow_invocable<const Hash&, const Key&>::value);
+    HashTable aside(0, this->hashFn(), this->keyEq(), this->alloc());
+    aside._maxLoad = _maxLoad;
+    const bool inPlace = kMovesNothrow && hasIndex() && list.size() <= assignedRoom();
+    if (inPlace) {
+      aside._salt = _salt;  // for the same hashes
+    } else if (hasIndex()) {
+      aside.reserveEmpty(assignedRoom(), static_cast<size_type>(bucket_count()));
+    }
+    aside.insert(list.begin(), list.end());
+    if constexpr (kMovesNothrow) {
+      if (inPlace) {
+        clear();
+        for (const_iterator it = aside.cbegin(), last = aside.cend(); it != last; ++it) {
+          SlotT& slot = *const_cast<SlotT*>(it._pSlot);
+          std::uint64_t h;
+          if constexpr (kReusesHash) {
+            h = slot.hash;
+          } else {
+            h = hashOf(KeyOf(slot));
+          }
+          insertAbsentNoGrowth(h, std::move(slot.e.mut));
+        }
+        return;
+      }
+    }
+    destroyAndDeallocate();
+    resetStorage();
+    stealOrMoveFrom(aside);
   }
 
   template <bool kPropagate>
