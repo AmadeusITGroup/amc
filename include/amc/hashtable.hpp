@@ -767,16 +767,11 @@ class AMC_EMPTY_BASES HashTable
         }
       }
       if constexpr (kSaltsHash && Source::kSaltsHash && F2 && std::is_same<H2, Hash>::value) {
-        // Match group count when sharing a salt with a larger flat source to avoid home-group clustering during growth.
-        if (!tookSalt && _salt == source._salt && hasIndex() && source.hasIndex() &&
-            groupCount() < std::min(source.groupCount(), kMaxGroupCount)) {
-          std::size_t nbGroups = std::min(source.groupCount(), kMaxGroupCount);
-          const std::uintmax_t mergedSize = std::uintmax_t{_size} + std::uintmax_t{source.size()};
-          if (mergedSize <= std::uintmax_t{indexedMaxSize()}) {
-            nbGroups = std::min(nbGroups, GroupCountFor(mergedSize, _maxLoad));
-          }
-          if (groupCount() < nbGroups) {
-            regrowIndex(nbGroups);
+        // Same salt: the source comes in home-group order, and would pile up here if this table grew during the merge.
+        if (!tookSalt && _salt == source._salt && hasIndex() && source.hasIndex()) {
+          const std::uintmax_t mergedSize = sizeToGrowBefore(source.begin(), source.size());
+          if (mergedSize != 0) {
+            regrowIndex(std::max(GroupCountFor(mergedSize, _maxLoad), groupCount()));
           }
         }
       }
@@ -3551,10 +3546,45 @@ class AMC_EMPTY_BASES HashTable
     }
   }
 
+  /// Size to grow for before inserting 'count' distinct keys of a flat table of the same salt, or 0 for no growth.
+  /// The absent keys are estimated from the first ones: in hash order, they are a random sample.
+  template <class It>
+  std::uintmax_t sizeToGrowBefore(It it, std::uintmax_t count) const {
+    constexpr std::uintmax_t kNbSampled = 256;
+    const std::uintmax_t maxSize = heap().maxSize;
+    std::uintmax_t newSize = std::uintmax_t{_size} + count;
+    if (newSize <= maxSize) {
+      return 0;
+    }
+    if (count >= 4U * kNbSampled) {
+      std::uintmax_t nbAbsent = 0;
+      for (std::uintmax_t i = 0; i < kNbSampled; ++i, ++it) {
+        if (findSlot(Types::KeyOfArg(*it)) == nullptr) {
+          ++nbAbsent;
+        }
+      }
+      newSize = std::max(count, std::uintmax_t{_size} + count / kNbSampled * nbAbsent);
+    } else if (count <= maxSize) {
+      return 0;
+    }
+    if (count <= maxSize && newSize <= maxSize + maxSize / 8U) {
+      return 0;  // too few to pile up
+    }
+    return std::min(newSize, std::uintmax_t{indexedMaxSize()});
+  }
+
   /// Pre-reserves for a flat-iterator range (distinct keys) to avoid growth and same-salt home-group clustering.
   template <class It>
   void reserveForFlatRange(const It& first, const It& last) {
+    using V = typename std::iterator_traits<It>::value_type;
     const std::size_t count = hash_details::FlatRangeSize(first, last);
+    if constexpr ((kIsMap && hash_details::IsPairWithKeyArg<Key, V>::value) ||
+                  (!kIsMap && hash_details::IsSingleKey<Key, V>::value)) {
+      if (hasIndex() && count != 0) {
+        reserveFor(sizeToGrowBefore(first, count));
+        return;
+      }
+    }
     if (count > _size) {
       reserveFor(count);
     }
