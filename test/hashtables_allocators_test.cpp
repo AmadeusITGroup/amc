@@ -148,6 +148,27 @@ TEST(HashTableTest, PolymorphicAllocator) {
   EXPECT_EQ(setNode.value().get_allocator().resource(), &resource);
   EXPECT_TRUE(s.insert(std::move(setNode)).inserted);
 }
+
+// With another allocator, moving a mapped value may throw: a failed merge loses no element.
+TEST(HashTableTest, FailedMergeOfUnequalAllocators) {
+  using Mapped = std::pmr::vector<int>;
+  using Alloc = std::pmr::polymorphic_allocator<std::pair<const int, Mapped>>;
+  using MapType = HashMap<int, Mapped, std::hash<int>, std::equal_to<int>, Alloc>;
+  MapType src;
+  for (int i = 0; i < 8; ++i) {
+    src.try_emplace(i, 100U, i);
+  }
+  std::byte buffer[3000];
+  std::pmr::monotonic_buffer_resource resource(buffer, sizeof(buffer), std::pmr::null_memory_resource());
+  MapType dst{Alloc(&resource)};
+  EXPECT_THROW(dst.merge(src), std::bad_alloc);
+  EXPECT_EQ(src.size() + dst.size(), 8U);
+  for (const MapType* pMap : {&src, &dst}) {
+    for (const auto& kv : *pMap) {
+      EXPECT_EQ(kv.second, Mapped(100U, kv.first));
+    }
+  }
+}
 #endif
 
 namespace {

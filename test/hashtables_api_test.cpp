@@ -81,6 +81,17 @@ TEST(HashTableTest, DenseEqualityCachedHashReuse) {
       NothrowCountingHash<std::string>::NbCalls() = 0;
       EXPECT_TRUE(a == copy) << reserved;
       EXPECT_EQ(NothrowCountingHash<std::string>::NbCalls(), 0) << reserved;
+      // without holes, but not compared by position: the first two elements exchanged their positions
+      MapType exchanged(a);
+      exchanged.erase(Make<std::string>(0));
+      exchanged.erase(Make<std::string>(1));
+      exchanged.emplace(Make<std::string>(0), 0);
+      exchanged.emplace(Make<std::string>(1), 1);
+      ASSERT_EQ(exchanged.begin()->first, Make<std::string>(1));
+      NothrowCountingHash<std::string>::NbCalls() = 0;
+      EXPECT_TRUE(a == exchanged) << reserved;
+      EXPECT_TRUE(exchanged == a) << reserved;
+      EXPECT_EQ(NothrowCountingHash<std::string>::NbCalls(), 0) << reserved;
       EXPECT_TRUE(a == b) << reserved;
       EXPECT_EQ(NothrowCountingHash<std::string>::NbCalls(), 40) << reserved;
       b.at(Make<std::string>(0)) = -1;
@@ -134,7 +145,8 @@ TEST(HashTableTest, DenseEqualityCachedHashReuse) {
       EXPECT_FALSE(a == b) << reserved;
     }
   }
-  // SmallHashMap still inline compared to an indexed large table: inline slots have no cached hash, so it hashes
+  // SmallHashMap still inline compared to an indexed large table, whose elements are at other positions: inline slots
+  // have no cached hash, so it hashes
   {
     using MapType = SmallHashMap<std::string, int, 4, NothrowCountingHash<std::string>>;
     MapType inlineMap;
@@ -142,7 +154,7 @@ TEST(HashTableTest, DenseEqualityCachedHashReuse) {
     large.reserve(kLargeIndexSize);
     for (int i = 0; i < 3; ++i) {
       inlineMap.emplace(Make<std::string>(i), i);
-      large.emplace(Make<std::string>(i), i);
+      large.emplace(Make<std::string>(2 - i), 2 - i);
     }
     ASSERT_EQ(inlineMap.bucket_count(), 0U);
     NothrowCountingHash<std::string>::NbCalls() = 0;
@@ -210,7 +222,9 @@ const K& KeyOfElement(const std::pair<const K, V>& kv) {
 }
 
 /// operator== calls the operator== of the keys as many times as the lookups of the keys of its left side in its right
-/// side, plus once per element (the comparison of the elements) unless the key equality is std::equal_to.
+/// side, plus once per element (the comparison of the elements) unless the key equality is std::equal_to. The dense
+/// storage first compares the keys by position: once per element of a copy, without lookups, and once more than the
+/// lookups when the first keys differ.
 template <class Table>
 void CheckKeyComparesOfEquality(bool keysComparedOnce) {
   using K = typename Table::key_type;
@@ -243,7 +257,11 @@ void CheckKeyComparesOfEquality(bool keysComparedOnce) {
         bool equal = false;
         const int equalityCompares = comparesOf([&equal, &lhs, &rhs] { equal = lhs == rhs; });
         EXPECT_TRUE(equal);
-        EXPECT_EQ(equalityCompares, lookupCompares + (keysComparedOnce ? 0 : nbElements))
+        int keyCompares = lookupCompares;
+        if constexpr (!kFlatStorage<Table>) {
+          keyCompares = &rhs == &copy ? nbElements : lookupCompares + 1;
+        }
+        EXPECT_EQ(equalityCompares, keyCompares + (keysComparedOnce ? 0 : nbElements))
             << reserved << ' ' << nbElements << ' ' << (&lhs == &large) << (&rhs == &large);
       }
     }
@@ -634,6 +652,78 @@ TEST(HashTableTest, NodesSharedWithTheAmcSets) {
   EXPECT_EQ(ss.size(), 1U);
   EXPECT_EQ(hs.size(), 2U);
 #endif
+}
+
+namespace {
+// The merge into a table without storage moves all the elements at once: the same result as one by one, and the source
+// keeps its storage, hence the references to its next elements within the size given to reserve.
+template <class Table>
+void CheckMergeIntoTableWithoutStorage(int nbElements) {
+  Table src;
+  src.reserve(SizeOf<Table>(static_cast<std::size_t>(nbElements)));
+  for (int i = 0; i < nbElements; ++i) {
+    InsertKey(src, Make<typename Table::key_type>(i), i);
+  }
+  const Table expected(src);
+  const auto nbBuckets = src.bucket_count();
+  Table dst;
+  dst.merge(src);
+  EXPECT_TRUE(dst == expected);
+  EXPECT_TRUE(std::equal(dst.begin(), dst.end(), expected.begin(), expected.end()) || kFlatStorage<Table>);
+  EXPECT_TRUE(src.empty());
+  EXPECT_TRUE(src.begin() == src.end());
+  EXPECT_EQ(src.bucket_count(), nbBuckets);
+  // the source again, up to the size reserved
+  InsertKey(src, Make<typename Table::key_type>(0), 0);
+  const auto* const pFirst = std::addressof(*src.begin());
+  for (int i = 1; i < nbElements; ++i) {
+    InsertKey(src, Make<typename Table::key_type>(i), i);
+  }
+  EXPECT_EQ(std::addressof(*src.find(Make<typename Table::key_type>(0))), pFirst);
+  EXPECT_TRUE(src == expected);
+  // into a table with elements, all of them present: they stay in the source
+  dst.merge(src);
+  EXPECT_TRUE(dst == expected);
+  EXPECT_TRUE(src == expected);
+}
+}  // namespace
+
+TEST(HashTableTest, MergeIntoTableWithoutStorage) {
+  for (const int nbElements : {1, 2, 3, 9, 10, 100, 1000}) {
+    CheckMergeIntoTableWithoutStorage<HashMap<int, int>>(nbElements);
+    CheckMergeIntoTableWithoutStorage<HashMap<std::string, int>>(nbElements);
+    CheckMergeIntoTableWithoutStorage<HashSet<std::string>>(nbElements);
+    CheckMergeIntoTableWithoutStorage<FlatHashMap<int, int>>(nbElements);
+    CheckMergeIntoTableWithoutStorage<FlatHashSet<int>>(nbElements);
+    CheckMergeIntoTableWithoutStorage<SmallHashMap<int, int, 4>>(nbElements);
+  }
+  // an element after the ones merged from a table with holes: until an element is erased, the order of insertion
+  HashSet<int> src{0, 1, 2, 3, 4, 5, 6, 7};
+  src.erase(2);
+  src.erase(4);
+  HashSet<int> dst;
+  dst.merge(src);
+  dst.insert(100);
+  EXPECT_EQ(std::vector<int>(dst.begin(), dst.end()), (std::vector<int>{0, 1, 3, 5, 6, 7, 100}));
+}
+
+// A table sharing the salt of a flat source with a larger index only grows for the elements of both tables, not to the
+// index of the source, which may hold few of them.
+TEST(HashTableTest, MergeFromSparseSourceOfTheSameSalt) {
+  FlatHashMap<int, int> dst;
+  for (int i = 0; i < 10; ++i) {
+    dst.try_emplace(i, i);
+  }
+  FlatHashMap<int, int> src(dst);  // the same salt
+  const auto nbBuckets = dst.bucket_count();
+  src.clear();
+  src.reserve(100000);
+  src.try_emplace(100, 100);
+  dst.merge(src);
+  EXPECT_EQ(dst.size(), 11U);
+  EXPECT_EQ(dst.at(100), 100);
+  EXPECT_TRUE(src.empty());
+  EXPECT_EQ(dst.bucket_count(), nbBuckets);
 }
 
 TEST(HashTableTest, MergeOfOtherTypes) {

@@ -748,6 +748,16 @@ class AMC_EMPTY_BASES HashTable
     if (const SlotT* pHolder = slotHolding(pSrc)) {
       pSrc = growForHeldSource(source, pHolder);
     } else {
+      if constexpr (std::is_same<Source, HashTable>::value && MovesAtOnce()) {
+        if (mergesAtOnce(source)) {
+          moveElementsFrom(source);
+          if constexpr (kSaltsHash) {
+            // as below: the source must not keep the same salt
+            source._salt = hash_details::SaltAfterMove(source._salt);
+          }
+          return;
+        }
+      }
       if constexpr (std::is_same<E2, KeyEqual>::value && std::is_empty<KeyEqual>::value) {
         if (_size == 0 && !source.empty() && std::uintmax_t{source.size()} <= std::uintmax_t{max_size()}) {
           reserve(static_cast<size_type>(source.size()));
@@ -765,7 +775,14 @@ class AMC_EMPTY_BASES HashTable
         // Match group count when sharing a salt with a larger flat source to avoid home-group clustering during growth.
         if (!tookSalt && _salt == source._salt && hasIndex() && source.hasIndex() &&
             groupCount() < std::min(source.groupCount(), kMaxGroupCount)) {
-          regrowIndex(std::min(source.groupCount(), kMaxGroupCount));
+          std::size_t nbGroups = std::min(source.groupCount(), kMaxGroupCount);
+          const std::uintmax_t mergedSize = std::uintmax_t{_size} + std::uintmax_t{source.size()};
+          if (mergedSize <= std::uintmax_t{indexedMaxSize()}) {
+            nbGroups = std::min(nbGroups, GroupCountFor(mergedSize, _maxLoad));
+          }
+          if (groupCount() < nbGroups) {
+            regrowIndex(nbGroups);
+          }
         }
       }
     }
@@ -1109,6 +1126,20 @@ class AMC_EMPTY_BASES HashTable
         return pSlot != nullptr && hash_details::EqualsFound<KeyEqual, Key, T>(pElem->value(), pSlot->value());
       });
     } else {
+      if (_size == this->_end && _size == o._end) {
+        // No holes: a copy has the same positions. Compare without lookups up to the first different key.
+        const SlotT* pElem = elems();
+        const SlotT* pOther = o.elems();
+        const SlotT* const pEnd = pElem + _size;
+        for (; pElem != pEnd && o.keyEq()(KeyOf(*pElem), KeyOf(*pOther)); ++pElem, ++pOther) {
+          if (!hash_details::EqualsFound<KeyEqual, Key, T>(pElem->value(), pOther->value())) {
+            return false;
+          }
+        }
+        if (pElem == pEnd) {
+          return true;
+        }
+      }
       if constexpr (kCacheHash && std::is_empty<Hash>::value) {
         if (hasIndex() && o.hasIndex() && _salt == o._salt) {
           if (AMC_UNLIKELY(o.groupCount() >= kSearchLookAheadMinGroups)) {
@@ -2738,6 +2769,24 @@ class AMC_EMPTY_BASES HashTable
     return this->_freeHead == kNone && this->_end == heap().cap;
   }
 
+  /// Whether merge() may move all the elements at once: with equal allocators, their moves cannot throw.
+  static constexpr bool MovesAtOnce() noexcept {
+    return N == 0 && std::is_empty<Hash>::value && std::is_empty<KeyEqual>::value &&
+           (hash_details::CopiesBytes<Key, T, Alloc>() || std::is_nothrow_move_constructible<MutableT<>>::value);
+  }
+
+  /// Whether merge() moves 'source' at once with its layout: no storage here, no holes, not sparse.
+  bool mergesAtOnce(const HashTable& source) const noexcept {
+    if constexpr (!kFlat) {
+      if (source._freeHead != kNone) {
+        return false;
+      }
+    }
+    return !hasIndex() && _maxLoad == source._maxLoad &&
+           (hash_details::CopiesBytes<Key, T, Alloc>() || AllocatorsEqual(this->alloc(), source.alloc())) &&
+           std::uintmax_t{source._size} * 4U > std::uintmax_t{source.heap().maxSize};
+  }
+
   /// Merge loop over an external source, with optional look-ahead prefetching and cached-hash reuse.
   template <bool kAhead, class Source>
   void mergeElements(Source& src AMC_HASHTABLE_CHECKS(, bool checksPending)) {
@@ -2753,20 +2802,42 @@ class AMC_EMPTY_BASES HashTable
     [[maybe_unused]] unsigned int s = 0;
     [[maybe_unused]] unsigned int w = 0;
     [[maybe_unused]] const std::uint64_t spread = spreadSalt();
+    [[maybe_unused]] const std::uint64_t sourceSpread = src.spreadSalt();
+    [[maybe_unused]] const bool sourceAhead = src.hasIndex() && src.groupCount() >= kSearchLookAheadMinGroups;
+
+    // Hashes an element and prefetches its home group here, and in a large dense source.
+    [[maybe_unused]] const auto hashAhead = [&](const auto& slot) AMC_HASHTABLE_INLINE_LAMBDA {
+      const Key& key = Types::KeyOf(slot.value());
+      std::uint64_t h;
+      if constexpr (!Source::kFlat && !Source::kCacheHash && std::is_same<typename Source::hasher, Hash>::value &&
+                    std::is_empty<Hash>::value) {
+        const auto result = this->hashFn()(key);
+        h = hash_details::MixHash<Hash, kFlat>(result, spread);
+        if (sourceAhead) {
+          src.prefetchHome(hash_details::MixHash<Hash, Source::kFlat>(result, sourceSpread));
+        }
+      } else {
+        if constexpr (kCanReuseHash) {
+          h = reuseHash ? slot.hash : hashWith(key, spread);
+        } else {
+          h = hashWith(key, spread);
+        }
+        if constexpr (Source::kCacheHash) {
+          if (sourceAhead) {
+            src.prefetchHome(slot.hash);
+          }
+        }
+      }
+      prefetchHome(h);
+      return h;
+    };
 
     auto it = src.begin();
     const auto last = src.end();
     [[maybe_unused]] auto ahead = it;
     if constexpr (kAhead) {
       for (; w < kRing && ahead != last; ++ahead) {
-        std::uint64_t h;
-        if constexpr (kCanReuseHash) {
-          h = reuseHash ? ahead._pSlot->hash : hashWith(Types::KeyOf(*ahead), spread);
-        } else {
-          h = hashWith(Types::KeyOf(*ahead), spread);
-        }
-        prefetchHome(h);
-        hashes[w & (kRing - 1U)] = h;
+        hashes[w & (kRing - 1U)] = hashAhead(*ahead._pSlot);
         ++w;
         if constexpr (!kFlat) {
           if (w - s == kStage2) {
@@ -2786,14 +2857,7 @@ class AMC_EMPTY_BASES HashTable
         const std::uint64_t h = hashes[r & (kRing - 1U)];
         ++r;
         if (ahead != last) {
-          std::uint64_t nextH;
-          if constexpr (kCanReuseHash) {
-            nextH = reuseHash ? ahead._pSlot->hash : hashWith(Types::KeyOf(*ahead), spread);
-          } else {
-            nextH = hashWith(Types::KeyOf(*ahead), spread);
-          }
-          prefetchHome(nextH);
-          hashes[w & (kRing - 1U)] = nextH;
+          hashes[w & (kRing - 1U)] = hashAhead(*ahead._pSlot);
           ++w;
           ++ahead;
         }
@@ -3205,13 +3269,27 @@ class AMC_EMPTY_BASES HashTable
   void indexCompactedElements(const SlotT* pSrcSlots, const std::uint8_t* pSrcAlive, SizeType size, Group* pGroups,
                               std::size_t mask) {
     const std::uint64_t spread = spreadSalt();
+    const auto indexAt = [&](SizeType newPos, std::uint64_t h) AMC_HASHTABLE_INLINE_LAMBDA {
+      const GroupLane at = CommitFreeIndexPos<kGroupStride, kBlockLanes, kNbBlocks>(pGroups, h, mask);
+      SizeBase::PositionsOf(pGroups, at.g)[at.lane] = newPos;
+    };
+    // look-ahead as in indexAllElements
+    const bool ahead = mask + 1U >= kInsertLookAheadMinGroups;
+    hash_details::LookAheadRing<SizeType> ring;
     for (SizeType nbIndexed = 0, pos = 0; nbIndexed < size; ++nbIndexed, ++pos) {
       if (pSrcAlive[pos] == 0) {
         pos += static_cast<SizeType>(hash_details::SkipHoles(pSrcAlive + pos));
       }
-      const GroupLane at =
-          CommitFreeIndexPos<kGroupStride, kBlockLanes, kNbBlocks>(pGroups, denseHashOf(pSrcSlots[pos], spread), mask);
-      SizeBase::PositionsOf(pGroups, at.g)[at.lane] = nbIndexed;
+      const std::uint64_t h = denseHashOf(pSrcSlots[pos], spread);
+      if (ahead) {
+        AMC_PREFETCH(&GroupAt<kGroupStride>(pGroups, static_cast<std::size_t>(h) & mask));
+        ring.push(nbIndexed, h, indexAt);
+      } else {
+        indexAt(nbIndexed, h);
+      }
+    }
+    if (ahead) {
+      ring.drain(indexAt);
     }
   }
 
@@ -3504,7 +3582,7 @@ class AMC_EMPTY_BASES HashTable
       const std::uintmax_t sizeBefore = _size;
       const std::uintmax_t length = slice < 2U ? sliceLength : remaining;
 
-      first = insertEach(first, last, length);
+      first = insertEach(std::move(first), last, length);
 
       remaining -= length;
       if (slice == 2U) {
@@ -4618,17 +4696,14 @@ class AMC_EMPTY_BASES HashTable
     }
   }
 
-  /// erase_if of the dense storage, position by position, each erasure as by erase(it) (the predicate may read the
-  /// table or erase other elements), but the end moves back and an emptied table resets once, after the last call.
-  template <class Pred>
-  void eraseDenseIf(Pred& pred) {
-    if (_size == 0) {
-      return;
-    }
+  /// Loop of eraseDenseIf, returns whether the last position was freed. kAhead: prefetches while elements are erased.
+  template <bool kAhead, class Pred>
+  bool eraseDensePositionsIf(Pred& pred) {
     SlotT* const pElems = elems();
     std::uint8_t* const pAlive = storageAliveBytes();
     const std::uint64_t spread = spreadSalt();
     bool freedLast = false;
+    [[maybe_unused]] std::uint8_t lastErased = 0;
     for (SizeType pos = isSmall() ? SizeType{0} : heap().first; pos < this->_end; ++pos) {
       if (pAlive[pos] == 0) {
         pos += static_cast<SizeType>(hash_details::SkipHoles(pAlive + pos));
@@ -4636,7 +4711,17 @@ class AMC_EMPTY_BASES HashTable
           break;
         }
       }
+      if constexpr (kAhead) {
+        if (lastErased != 0 && static_cast<std::size_t>(this->_end - pos) > kIndexLookAhead &&
+            pAlive[pos + kIndexLookAhead] != 0) {
+          prefetchHome(denseHashOf(pElems[pos + kIndexLookAhead], spread));
+        }
+        lastErased = static_cast<std::uint8_t>(lastErased << 1U);
+      }
       if (pred(static_cast<typename iterator::reference>(pElems[pos].value()))) {
+        if constexpr (kAhead) {
+          lastErased |= 1U;
+        }
         if (!isSmall()) {
           const std::uint64_t h = denseHashOf(pElems[pos], spread);
           uncommitIndexPos(indexPosOf(pos, h), h);
@@ -4652,6 +4737,26 @@ class AMC_EMPTY_BASES HashTable
         }
       }
     }
+    return freedLast;
+  }
+
+  /// erase_if of the dense storage, position by position, each erasure as by erase(it) (the predicate may read the
+  /// table or erase other elements), but the end moves back and an emptied table resets once, after the last call.
+  template <class Pred>
+  void eraseDenseIf(Pred& pred) {
+    if (_size == 0) {
+      return;
+    }
+    // no look-ahead with a hash function which may throw
+    constexpr bool kHashesNothrow = kCacheHash || std::is_nothrow_invocable<const Hash&, const Key&>::value;
+    bool freedLast;
+    if (kHashesNothrow && !isSmall() && groupCount() >= kMergeLookAheadMinGroups) {
+      freedLast = eraseDensePositionsIf<kHashesNothrow>(pred);
+    } else {
+      freedLast = eraseDensePositionsIf<false>(pred);
+    }
+    SlotT* const pElems = elems();
+    std::uint8_t* const pAlive = storageAliveBytes();
     if (_size == 0) {
       // as freePosition when the table becomes empty: its holes are forgotten
       pAlive[this->_end] = 0;
@@ -5015,16 +5120,19 @@ class AMC_EMPTY_BASES HashTable
     Group* pGroups = allocateIndex(nbGroups, false);
     SlotT* pSlots = SlotsOf<SlotT>(pGroups, nbGroups);
 
-    if constexpr (hash_details::CopiesBytes<Key, T, Alloc>() && hash_details::kAsanAnnotations) {
-      // Copy occupied slots individually because empty slots in 'o' are poisoned.
-      for (std::size_t g = 0; g < nbGroups; ++g) {
-        for (LaneMask full = o._pGroups[g].matchFull(); full != 0; full &= full - 1U) {
-          const std::size_t idx = g * kLanes + hash_details::FirstLane(full);
-          std::memcpy(static_cast<void*>(pSlots + idx), static_cast<const void*>(o.heap().pSlots + idx), sizeof(SlotT));
+    if constexpr (hash_details::CopiesBytes<Key, T, Alloc>()) {
+      if (hash_details::kAsanAnnotations || std::uintmax_t{o._size} * 4U < std::uintmax_t{o.heap().maxSize}) {
+        // Copy occupied slots individually: few of them, or empty slots poisoned.
+        for (std::size_t g = 0; g < nbGroups; ++g) {
+          for (LaneMask full = o._pGroups[g].matchFull(); full != 0; full &= full - 1U) {
+            const std::size_t idx = g * kLanes + hash_details::FirstLane(full);
+            std::memcpy(static_cast<void*>(pSlots + idx), static_cast<const void*>(o.heap().pSlots + idx),
+                        sizeof(SlotT));
+          }
         }
+      } else {
+        std::memcpy(static_cast<void*>(pSlots), o.heap().pSlots, nbGroups * kLanes * sizeof(SlotT));
       }
-    } else if constexpr (hash_details::CopiesBytes<Key, T, Alloc>()) {
-      std::memcpy(static_cast<void*>(pSlots), o.heap().pSlots, nbGroups * kLanes * sizeof(SlotT));
     } else {
       std::size_t nbDone = 0;
       AMC_TRY {

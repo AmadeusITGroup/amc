@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <list>
 #include <new>
+#include <sstream>
 
 #include "hashtablestestcommon.hpp"
 
@@ -1150,6 +1151,18 @@ TEST(HashTableTest, InsertRange) {
   HashSet<int> s;
   s.insert_range(std::views::iota(0, 10));
   EXPECT_EQ(s.size(), 10U);
+}
+
+// A sized range whose iterators can only be moved
+TEST(HashTableTest, InsertRangeOfMoveOnlyIterators) {
+  std::istringstream input("1 2 3 2 4 5");
+  auto view = std::views::istream<int>(input);
+  auto firsts = std::views::counted(view.begin(), 5);
+  static_assert(std::ranges::sized_range<decltype(firsts)>, "");
+  static_assert(!std::copyable<std::ranges::iterator_t<decltype(firsts)>>, "");
+  HashSet<int> s;
+  s.insert_range(std::move(firsts));
+  EXPECT_EQ(std::vector<int>(s.begin(), s.end()), (std::vector<int>{1, 2, 3, 4}));
 }
 
 #ifdef __cpp_lib_ranges_to_container
