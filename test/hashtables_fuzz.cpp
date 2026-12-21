@@ -210,6 +210,26 @@ class Instr {
   int* _p;
 };
 
+/// Mapped value whose pair with a key is not a standard layout type (data members in two classes): the key is const in
+/// the elements, which move with a copy of it, whereas the mapped value moves without exception.
+class OtherLayout : public Instr<true, false> {
+ public:
+  OtherLayout(int i = 0) : Instr<true, false>(i) {}  // implicit: elements are built from integers
+
+  int other = 0;
+};
+
+/// The same, which cannot be copied.
+class MoveOnlyOtherLayout : public OtherLayout {
+ public:
+  MoveOnlyOtherLayout(int i = 0) : OtherLayout(i) {}  // implicit: elements are built from integers
+  MoveOnlyOtherLayout(const MoveOnlyOtherLayout&) = delete;
+  MoveOnlyOtherLayout(MoveOnlyOtherLayout&&) = default;
+  MoveOnlyOtherLayout& operator=(const MoveOnlyOtherLayout&) = delete;
+  MoveOnlyOtherLayout& operator=(MoveOnlyOtherLayout&&) = default;
+  ~MoveOnlyOtherLayout() = default;
+};
+
 using MayThrowMove = Instr<false, false>;
 using NothrowMove = Instr<true, false>;
 using Relocatable = Instr<true, true>;
@@ -231,6 +251,10 @@ class MoveOnly : public MayThrowMove {
 };
 
 static_assert(!std::is_copy_constructible<MoveOnly>::value && !std::is_nothrow_move_constructible<MoveOnly>::value, "");
+static_assert(!hash_details::IsPairLayoutCompatible<NothrowMove, OtherLayout>::value, "");
+static_assert(hash_details::MovesWithKeyCopy<NothrowMove, OtherLayout>(), "");
+static_assert(hash_details::MovesWithKeyCopy<NothrowMove, MoveOnlyOtherLayout>(), "");
+static_assert(hash_details::MovesWithKeyCopy<MayThrowMove, NothrowMove>(), "");
 
 /// Key viewing an integer which it does not own (one of a static array), like a std::string_view viewing characters:
 /// trivially copyable and of the size of a pointer, so the tables do not store its hash.
@@ -509,6 +533,8 @@ struct TableInfo<HashTable<Key, T, Hash, KeyEqual, Alloc, SizeType, N, Flat>> {
   /// Whether moving the inline elements may throw (they are then copied): a few operations of a SmallHashMap or
   /// SmallHashSet may then empty it (see docs/compatibility.md).
   static constexpr bool kInlineMovesMayThrow = N > 0 && !hash_details::InlineMovesNothrow<Key, T, N>::value;
+  /// Whether the elements move with a copy of their key, a failed move leaving the table as it was.
+  static constexpr bool kMovesWithKeyCopy = hash_details::MovesWithKeyCopy<Key, T>();
 };
 
 template <class C>
@@ -521,8 +547,9 @@ constexpr bool kTransparent = TableInfo<C>::kTransparent;
 /// Whether the elements of a 'C' can neither be copied nor moved without exception (see MoveOnly): a failed move may
 /// then empty the table, and the operations which may move them only give the basic guarantee.
 template <class C>
-constexpr bool kMovesMayEmpty = !std::is_copy_constructible<typename C::value_type>::value &&
-                                !std::is_nothrow_move_constructible<typename C::value_type>::value;
+constexpr bool kMovesMayEmpty =
+    !std::is_copy_constructible<typename C::value_type>::value &&
+    !std::is_nothrow_move_constructible<typename C::value_type>::value && !TableInfo<C>::kMovesWithKeyCopy;
 
 template <class C>
 typename C::size_type SizeOf(int n) {
@@ -2459,7 +2486,16 @@ using Configs = std::tuple<
            SmallHashSet<Relocatable, 2, ThrowingHash, ThrowingEqual, FuzzPropagatingAllocator<Relocatable>>, true>,
     // elements which can only be moved, whose moves may throw (no copying operation)
     Config<HashMap<uint32_t, MoveOnly, ThrowingHash, ThrowingEqual, MapAlloc<uint32_t, MoveOnly>>,
-           HashMap<uint32_t, MoveOnly, FuzzHash<HashKind::kFew, true>, ThrowingEqual, MapAlloc<uint32_t, MoveOnly>>>>;
+           HashMap<uint32_t, MoveOnly, FuzzHash<HashKind::kFew, true>, ThrowingEqual, MapAlloc<uint32_t, MoveOnly>>>,
+    // elements moved with a copy of their key, which may throw: const in the element, or whose move may throw
+    Config<HashMap<NothrowMove, OtherLayout, ThrowingHash, ThrowingEqual, MapAlloc<NothrowMove, OtherLayout>>,
+           SmallHashMap<NothrowMove, OtherLayout, 3, ThrowingHash, ThrowingEqual, MapAlloc<NothrowMove, OtherLayout>>>,
+    Config<SmallHashMap<MayThrowMove, NothrowMove, 3, ThrowingHash, ThrowingEqual, MapArena<MayThrowMove, NothrowMove>>,
+           HashMap<MayThrowMove, NothrowMove, ThrowingHash, ThrowingEqual, MapArena<MayThrowMove, NothrowMove>>, true>,
+    Config<HashMap<NothrowMove, MoveOnlyOtherLayout, ThrowingHash, ThrowingEqual,
+                   MapAlloc<NothrowMove, MoveOnlyOtherLayout>>,
+           SmallHashMap<NothrowMove, MoveOnlyOtherLayout, 2, FuzzHash<HashKind::kFew, true>, ThrowingEqual,
+                        MapAlloc<NothrowMove, MoveOnlyOtherLayout>>>>;
 
 constexpr std::size_t kNbConfigs = std::tuple_size<Configs>::value;
 

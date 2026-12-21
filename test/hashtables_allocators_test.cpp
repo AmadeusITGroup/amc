@@ -169,6 +169,61 @@ TEST(HashTableTest, FailedMergeOfUnequalAllocators) {
     }
   }
 }
+
+namespace {
+struct FirstPmrVector {
+  std::pmr::vector<int> first;
+};
+
+/// Mapped value which moves in two steps with another allocator. Not a standard layout type: its key is const.
+struct PmrVectors : FirstPmrVector {
+  using allocator_type = std::pmr::polymorphic_allocator<int>;
+
+  explicit PmrVectors(const allocator_type& a) : FirstPmrVector{{20U, 1, a}}, second(20U, 2, a) {}
+  PmrVectors(const PmrVectors&) = default;
+  PmrVectors(PmrVectors&&) noexcept = default;
+  PmrVectors(const PmrVectors& o, const allocator_type& a) : FirstPmrVector{{o.first, a}}, second(o.second, a) {}
+  PmrVectors(PmrVectors&& o, const allocator_type& a)
+      : FirstPmrVector{{std::move(o.first), a}}, second(std::move(o.second), a) {}
+  PmrVectors& operator=(const PmrVectors&) = delete;
+  PmrVectors& operator=(PmrVectors&&) = delete;
+  ~PmrVectors() = default;
+
+  std::pmr::vector<int> second;
+};
+}  // namespace
+
+// The element whose merge failed is unchanged in the source.
+TEST(HashTableTest, FailedMergeOfUnequalAllocatorsKeepsTheElement) {
+  using Alloc = std::pmr::polymorphic_allocator<std::pair<const std::string, PmrVectors>>;
+  using MapType = HashMap<std::string, PmrVectors, std::hash<std::string>, std::equal_to<std::string>, Alloc>;
+  static_assert(hash_details::MovesWithKeyCopy<std::string, PmrVectors>(), "");
+  std::byte buffer[8192];
+  int nbFailures = 0;
+  for (std::size_t room = 64;; room += 64) {
+    ASSERT_LE(room, sizeof(buffer));
+    std::pmr::monotonic_buffer_resource resource(buffer, room, std::pmr::null_memory_resource());
+    MapType src;
+    src.try_emplace("a");
+    MapType dst{Alloc(&resource)};
+    bool merged = true;
+    try {
+      dst.merge(src);
+    } catch (const std::bad_alloc&) {
+      merged = false;
+      ++nbFailures;
+    }
+    ASSERT_EQ(dst.size(), merged ? 1U : 0U);
+    ASSERT_EQ(src.size(), merged ? 0U : 1U);
+    const PmrVectors& vectors = (merged ? dst : src).at("a");
+    ASSERT_EQ(vectors.first, std::pmr::vector<int>(20U, 1));
+    ASSERT_EQ(vectors.second, std::pmr::vector<int>(20U, 2));
+    if (merged) {
+      break;
+    }
+  }
+  EXPECT_GT(nbFailures, 2);
+}
 #endif
 
 namespace {
