@@ -38,17 +38,40 @@ TEST(HashTableTest, ThrowingHash) {
   EXPECT_THROW((void)dense.extract(it), HashException);
   ThrowingHash::ThrowingKey() = -1;
   EXPECT_EQ(dense.size(), 100U);
-  // range erasure of a prefix whose hash throws mid-way erases the prefix before the throwing key and updates begin()
+  // range erasure whose hash throws mid-way erases the elements before the throwing key and keeps size() consistent
   {
-    auto denseCopy = dense;
-    const int throwKey = std::next(denseCopy.cbegin(), 5)->first;
-    ThrowingHash::ThrowingKey() = throwKey;
-    EXPECT_THROW(denseCopy.erase(denseCopy.cbegin(), std::next(denseCopy.cbegin(), 10)), HashException);
-    ThrowingHash::ThrowingKey() = -1;
-    EXPECT_EQ(denseCopy.size(), 95U);
-    EXPECT_EQ(denseCopy.begin()->first, throwKey);
-    CheckLookups(denseCopy);
-    EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(denseCopy));
+    const auto checkEraseRange = [](const auto& src) {
+      // prefix range (updates begin()) and middle range
+      for (const auto& range :
+           std::initializer_list<std::tuple<std::size_t, std::size_t, std::size_t>>{{0U, 5U, 10U}, {10U, 17U, 30U}}) {
+        const std::size_t firstPos = std::get<0>(range);
+        const std::size_t throwPos = std::get<1>(range);
+        const std::size_t lastPos = std::get<2>(range);
+        auto copy = src;
+        std::vector<int> order;
+        for (const auto& kv : copy) {
+          order.push_back(kv.first);
+        }
+        ThrowingHash::ThrowingKey() = order[throwPos];
+        EXPECT_THROW(copy.erase(std::next(copy.cbegin(), static_cast<std::ptrdiff_t>(firstPos)),
+                                std::next(copy.cbegin(), static_cast<std::ptrdiff_t>(lastPos))),
+                     HashException);
+        ThrowingHash::ThrowingKey() = -1;
+        EXPECT_EQ(copy.size(), order.size() - (throwPos - firstPos));
+        if (firstPos == 0U) {
+          EXPECT_EQ(copy.begin()->first, order[throwPos]);
+        }
+        for (std::size_t pos = 0; pos < order.size(); ++pos) {
+          const bool erased = pos >= firstPos && pos < throwPos;
+          EXPECT_EQ(copy.count(order[pos]), erased ? 0U : 1U) << firstPos << ' ' << throwPos << ' ' << pos;
+        }
+        CheckLookups(copy);
+        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(copy));
+        EXPECT_TRUE(hash_details::TestAccess::CountersMatch(copy));
+      }
+    };
+    checkEraseRange(dense);
+    checkEraseRange(m);
   }
   // erase_if whose hash throws mid-way erases the elements before the throwing key and keeps it and the next ones
   {
