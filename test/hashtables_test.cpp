@@ -263,29 +263,43 @@ TYPED_TEST(HashMapTest, EqualityWithALargeIndex) {
   if (MapType().max_size() < kLargeIndexSize) {
     GTEST_SKIP() << "size type too small for a large index";
   }
-  for (const int nbElements : {1, 5, 16, 17, 31, 32, 33, 40, 100}) {
-    MapType large;
-    large.reserve(SizeOf<MapType>(kLargeIndexSize));
-    MapType smallIndex;
-    for (int i = 0; i < nbElements; ++i) {
-      large.try_emplace(Make<K>(i), Make<V>(i));
-      smallIndex.try_emplace(Make<K>(nbElements - 1 - i), Make<V>(nbElements - 1 - i));
-    }
-    MapType largeToo(large);
-    EXPECT_TRUE(large == smallIndex) << nbElements;
-    EXPECT_TRUE(smallIndex == large) << nbElements;
-    EXPECT_TRUE(large == largeToo) << nbElements;
-    // each element in turn has another value, then another key
-    for (int changed = 0; changed < nbElements; ++changed) {
-      MapType other(smallIndex);
-      other.erase(Make<K>(changed));
-      other.try_emplace(Make<K>(changed), Make<V>(changed + 1000));
-      ASSERT_FALSE(large == other) << nbElements << ' ' << changed;
-      ASSERT_FALSE(other == large) << nbElements << ' ' << changed;
-      other.erase(Make<K>(changed));
-      other.try_emplace(Make<K>(changed + 1000), Make<V>(changed));
-      ASSERT_FALSE(large == other) << nbElements << ' ' << changed;
-      ASSERT_FALSE(other == large) << nbElements << ' ' << changed;
+  for (const int nbElements : {0, 1, 5, 16, 17, 31, 32, 33, 40, 100}) {
+    for (const bool withHoles : {false, true}) {
+      if (withHoles && nbElements < 2) {
+        continue;
+      }
+      MapType large;
+      large.reserve(SizeOf<MapType>(kLargeIndexSize));
+      MapType smallIndex;
+      for (int i = 0; i < nbElements; ++i) {
+        large.try_emplace(Make<K>(i), Make<V>(i));
+        smallIndex.try_emplace(Make<K>(nbElements - 1 - i), Make<V>(nbElements - 1 - i));
+      }
+      if (withHoles) {
+        for (int i = 0; i + 1 < nbElements; i += 3) {
+          large.erase(Make<K>(i));
+          smallIndex.erase(Make<K>(i));
+        }
+      }
+      MapType largeToo(large);
+      EXPECT_TRUE(large == smallIndex) << nbElements << ' ' << withHoles;
+      EXPECT_TRUE(smallIndex == large) << nbElements << ' ' << withHoles;
+      EXPECT_TRUE(large == largeToo) << nbElements << ' ' << withHoles;
+      // each element in turn has another value, then another key
+      for (int changed = 0; changed < nbElements; ++changed) {
+        if (withHoles && changed + 1 < nbElements && changed % 3 == 0) {
+          continue;
+        }
+        MapType other(smallIndex);
+        other.erase(Make<K>(changed));
+        other.try_emplace(Make<K>(changed), Make<V>(changed + 1000));
+        ASSERT_FALSE(large == other) << nbElements << ' ' << withHoles << ' ' << changed;
+        ASSERT_FALSE(other == large) << nbElements << ' ' << withHoles << ' ' << changed;
+        other.erase(Make<K>(changed));
+        other.try_emplace(Make<K>(changed + 1000), Make<V>(changed));
+        ASSERT_FALSE(large == other) << nbElements << ' ' << withHoles << ' ' << changed;
+        ASSERT_FALSE(other == large) << nbElements << ' ' << withHoles << ' ' << changed;
+      }
     }
   }
 }
