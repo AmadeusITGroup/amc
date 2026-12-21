@@ -144,6 +144,36 @@ TEST(HashTableTest, CopiesOfTriviallyCopyableElements) {
   CheckLookups(smallCopy);
 }
 
+namespace {
+// Reservations growing little by little do not move the elements at each of them
+template <class MapType>
+void CheckReservationsBeforeBatches() {
+  MapType m;
+  m.reserve(100);
+  EXPECT_GE(m.capacity(), 100U);
+  EXPECT_LT(m.capacity(), 200U);  // no element to move: not more than needed, except the room of the index
+  int nbGrowths = 0;
+  for (int i = 0; i < 20000; i += 10) {
+    const auto capacity = m.capacity();
+    m.reserve(m.size() + 10U);
+    nbGrowths += m.capacity() != capacity ? 1 : 0;
+    ASSERT_GE(m.capacity(), m.size() + 10U);
+    for (int j = i; j < i + 10; ++j) {
+      m.try_emplace(j, j);
+    }
+  }
+  EXPECT_LT(nbGrowths, 20);
+  EXPECT_EQ(m.size(), 20000U);
+  CheckLookups(m);
+}
+}  // namespace
+
+TEST(HashTableTest, ReservationsBeforeBatches) {
+  CheckReservationsBeforeBatches<HashMap<int, int>>();
+  CheckReservationsBeforeBatches<FlatHashMap<int, int>>();
+  CheckReservationsBeforeBatches<SmallHashMap<int, int, 4>>();
+}
+
 // The swap of a SmallHashMap of trivially relocatable elements without index with an indexed one exchanges the bytes of
 // its inline elements (holes included) with the members of the heap storage of the other one, in both directions
 TEST(HashTableTest, SwapOfInlineAndIndexedSmallTables) {

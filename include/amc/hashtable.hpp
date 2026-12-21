@@ -1081,7 +1081,8 @@ class AMC_EMPTY_BASES HashTable
     } else {
       IndexGuard indexGuard(*this, newIndex ? buildIndex(nbGroups) : nullptr, nbGroups);
       if (heap().cap < count) {
-        growStorage(count);
+        // at least doubles if elements move, so that repeated small reservations stay linear
+        growStorage(this->_end == 0 ? count : std::max(count, NextCapacity(heap().cap)));
       }
       if (Group* pGroups = indexGuard.release()) {
         installIndex(pGroups, nbGroups, hadIndex);
