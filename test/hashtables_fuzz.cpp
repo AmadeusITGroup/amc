@@ -2241,8 +2241,9 @@ class Fuzzer {
     }
   }
 
-  /// insert of an initializer list (the elements inserted before an exception stay), or assignment of one (the table
-  /// is cleared first). Returns whether _a is only changed in place.
+  /// insert of an initializer list (the elements inserted before an exception stay), or assignment of one (as for
+  /// copyAssign, _a is unchanged after an exception, or empty if the second copy of its inline elements threw). Returns
+  /// whether _a is only changed in place.
   bool initializerList() {
     const std::vector<std::pair<int, int>> range = {{key(), value()}, {key(), value()}, {key(), value()}};
     const std::initializer_list<V> list = {MakeElement<C>(range[0].first, range[0].second),
@@ -2259,15 +2260,16 @@ class Fuzzer {
       }
       return true;
     }
-    const bool ok = attempt([&] { _a.t = list; });
-    _a.clear();
-    const std::vector<std::pair<int, int>> news = NewElements(_a, range);
-    if (ok) {
-      for (const auto& kv : news) {
+    const auto nbBuckets = _a.t.bucket_count();
+    if (attempt([&] { _a.t = list; })) {
+      AMC_FUZZ_CHECK(_a.t.bucket_count() >= nbBuckets);
+      _a.clear();
+      for (const auto& kv : NewElements(_a, range)) {
         _a.insert(kv.first, kv.second);
       }
-    } else {
-      InsertedPrefix(_a, news);
+    } else if (_a.t.empty() && !_a.m.empty()) {
+      AMC_FUZZ_CHECK(TableInfo<C>::kInlineMovesMayThrow);
+      _a.clear();
     }
     return false;
   }
