@@ -371,11 +371,11 @@ class AMC_EMPTY_BASES HashTable
         full = pGroup->matchFull();
       }
       const unsigned int lane = hash_details::FirstLane(full);
-      return const_iterator(pRow + lane, pGroup->bytes + lane, full);
+      return const_iterator(typename const_iterator::Access{}, pRow + lane, pGroup->bytes + lane, full);
     } else {
       if constexpr (N > 0) {
         if (isSmall()) {
-          const_iterator it(elems(), aliveBytes());
+          const_iterator it(typename const_iterator::Access{}, elems(), aliveBytes());
           if (*it._pByte != hash_details::kAliveByte) {
             ++it;
           }
@@ -384,7 +384,7 @@ class AMC_EMPTY_BASES HashTable
       }
 
       const SizeType first = heap().first;
-      return const_iterator(elems() + first, storageAliveBytes() + first);
+      return const_iterator(typename const_iterator::Access{}, elems() + first, storageAliveBytes() + first);
     }
   }
 
@@ -394,9 +394,9 @@ class AMC_EMPTY_BASES HashTable
 
   [[nodiscard]] const_iterator end() const noexcept {
     if constexpr (kFlat) {
-      return const_iterator(nullptr, _pGroups[groupCount()].bytes);
+      return const_iterator(typename const_iterator::Access{}, nullptr, _pGroups[groupCount()].bytes);
     } else {
-      return const_iterator(nullptr, nullptr);
+      return const_iterator(typename const_iterator::Access{}, nullptr, nullptr);
     }
   }
 
@@ -1444,7 +1444,9 @@ class AMC_EMPTY_BASES HashTable
     }
   }
 
-  iterator iteratorTo(SlotT* pSlot) noexcept { return iterator(pSlot, occupancyByteOf(pSlot)); }
+  iterator iteratorTo(SlotT* pSlot) noexcept {
+    return iterator(typename iterator::Access{}, pSlot, occupancyByteOf(pSlot));
+  }
 
   iterator iteratorOrEnd(SlotT* pSlot) noexcept { return pSlot == nullptr ? end() : iteratorTo(pSlot); }
 
@@ -1755,7 +1757,8 @@ class AMC_EMPTY_BASES HashTable
             // selects instead of iteratorOrEnd: find(k) != end() stays without a branch on the outcome
             const SizeType pos = branchlessInlinePos(key);
             const bool found = pos != this->_end;
-            return iterator(found ? elems() + pos : nullptr, found ? storageAliveBytes() + pos : nullptr);
+            return iterator(typename iterator::Access{}, found ? elems() + pos : nullptr,
+                            found ? storageAliveBytes() + pos : nullptr);
           }
         }
         return iteratorOrEnd(findInline(key));
@@ -1771,7 +1774,7 @@ class AMC_EMPTY_BASES HashTable
     } else {
       pByte = storageAliveBytes() + found.second;
     }
-    return iterator(found.first, pByte);
+    return iterator(typename iterator::Access{}, found.first, pByte);
   }
 
   template <class K>

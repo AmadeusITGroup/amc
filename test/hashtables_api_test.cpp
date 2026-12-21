@@ -726,6 +726,33 @@ TEST(HashTableTest, MergeFromSparseSourceOfTheSameSalt) {
   EXPECT_EQ(dst.bucket_count(), nbBuckets);
 }
 
+// A braced list of zeros or null pointers is an element or a key, not an iterator made of two pointers
+TEST(HashTableTest, BracedListsOfZerosAreNotIterators) {
+  const auto check = [](auto m) {
+    using MapType = decltype(m);
+    using K = typename MapType::key_type;
+    m.insert(m.end(), {0, 0});
+    m.insert({0, 0});
+    EXPECT_EQ(m.size(), 1U);
+    EXPECT_EQ(m.erase(K(0)), 1U);
+  };
+  check(HashMap<int, int>());
+  check(FlatHashMap<int, int>());
+  check(SmallHashMap<int, int, 4>());
+  HashMap<int*, int*> pointers;
+  pointers.insert(pointers.end(), {nullptr, nullptr});
+  EXPECT_TRUE(pointers.contains(nullptr));
+
+  struct PairHash {
+    std::size_t operator()(const std::pair<int, int>& p) const noexcept { return std::hash<int>()(p.first + p.second); }
+  };
+  HashSet<std::pair<int, int>, PairHash> pairs;
+  pairs.insert(pairs.end(), {0, 0});
+  EXPECT_EQ(pairs.count({0, 0}), 1U);
+  EXPECT_FALSE(pairs.extract({0, 0}).empty());
+  EXPECT_TRUE(pairs.empty());
+}
+
 TEST(HashTableTest, MergeOfOtherTypes) {
   HashMap<int, int> m{{1, 1}, {2, 2}};
   SmallHashMap<int, int, 4, ConvHash, std::equal_to<int>, amc::allocator<std::pair<const int, int>>, uint16_t> small{
