@@ -1048,14 +1048,21 @@ class HashIterator : private IteratorLanes<kFlat> {
   friend std::size_t FlatRangeSize(const HashIterator<S, V, true, kConst>& first,
                                    const HashIterator<S, V, true, kConst>& last) noexcept;
 
-  HashIterator(SlotPtr pSlot, const std::uint8_t* pByte) noexcept : _pSlot(pSlot), _pByte(pByte) {}
+  /// Tag of the private constructors, without which {0, 0} would convert to an iterator.
+  struct Access {
+    explicit Access() = default;
+  };
 
-  HashIterator(SlotPtr pSlot, const std::uint8_t* pByte, LaneMask lanes) noexcept : _pSlot(pSlot), _pByte(pByte) {
+  HashIterator(Access /*unused*/, SlotPtr pSlot, const std::uint8_t* pByte) noexcept : _pSlot(pSlot), _pByte(pByte) {}
+
+  HashIterator(Access /*unused*/, SlotPtr pSlot, const std::uint8_t* pByte, LaneMask lanes) noexcept
+      : _pSlot(pSlot), _pByte(pByte) {
     this->_lanes = lanes;
   }
 
   HashIterator<SlotT, Value, kFlat, false> toMutable() const noexcept {
-    HashIterator<SlotT, Value, kFlat, false> it(const_cast<SlotT*>(_pSlot), _pByte);
+    using MutableIterator = HashIterator<SlotT, Value, kFlat, false>;
+    MutableIterator it(typename MutableIterator::Access{}, const_cast<SlotT*>(_pSlot), _pByte);
     static_cast<Lanes&>(it) = static_cast<const Lanes&>(*this);
     return it;
   }
