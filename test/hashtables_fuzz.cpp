@@ -252,9 +252,9 @@ class MoveOnly : public MayThrowMove {
 
 static_assert(!std::is_copy_constructible<MoveOnly>::value && !std::is_nothrow_move_constructible<MoveOnly>::value, "");
 static_assert(!hash_details::IsPairLayoutCompatible<NothrowMove, OtherLayout>::value, "");
-static_assert(hash_details::MovesWithKeyCopy<NothrowMove, OtherLayout>(), "");
-static_assert(hash_details::MovesWithKeyCopy<NothrowMove, MoveOnlyOtherLayout>(), "");
-static_assert(hash_details::MovesWithKeyCopy<MayThrowMove, NothrowMove>(), "");
+static_assert(hash_details::MovesWithKeyCopy<NothrowMove, OtherLayout>::value, "");
+static_assert(hash_details::MovesWithKeyCopy<NothrowMove, MoveOnlyOtherLayout>::value, "");
+static_assert(hash_details::MovesWithKeyCopy<MayThrowMove, NothrowMove>::value, "");
 
 /// Key viewing an integer which it does not own (one of a static array), like a std::string_view viewing characters:
 /// trivially copyable and of the size of a pointer, so the tables do not store its hash.
@@ -534,7 +534,7 @@ struct TableInfo<HashTable<Key, T, Hash, KeyEqual, Alloc, SizeType, N, Flat>> {
   /// SmallHashSet may then empty it (see docs/compatibility.md).
   static constexpr bool kInlineMovesMayThrow = N > 0 && !hash_details::InlineMovesNothrow<Key, T, N>::value;
   /// Whether the elements move with a copy of their key, a failed move leaving the table as it was.
-  static constexpr bool kMovesWithKeyCopy = hash_details::MovesWithKeyCopy<Key, T>();
+  static constexpr bool kMovesWithKeyCopy = hash_details::MovesWithKeyCopy<Key, T>::value;
 };
 
 template <class C>

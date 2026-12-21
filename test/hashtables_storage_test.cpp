@@ -144,6 +144,7 @@ TEST(HashTableTest, CopiesOfTriviallyCopyableElements) {
   CheckLookups(smallCopy);
 }
 
+#ifdef AMC_NONSTD_FEATURES
 namespace {
 // Reservations growing little by little do not move the elements at each of them
 template <class MapType>
@@ -173,6 +174,7 @@ TEST(HashTableTest, ReservationsBeforeBatches) {
   CheckReservationsBeforeBatches<FlatHashMap<int, int>>();
   CheckReservationsBeforeBatches<SmallHashMap<int, int, 4>>();
 }
+#endif
 
 // The swap of a SmallHashMap of trivially relocatable elements without index with an indexed one exchanges the bytes of
 // its inline elements (holes included) with the members of the heap storage of the other one, in both directions

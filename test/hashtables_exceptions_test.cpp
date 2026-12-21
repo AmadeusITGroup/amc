@@ -1170,9 +1170,10 @@ void CheckBracedListAssignmentsInPlace() {
   const auto* const pElem = std::addressof(*m.begin());
   const typename MapType::value_type elems[] = {{Make<K>(1), Make<V>(10)}, {Make<K>(2), Make<V>(20)}};
   int& nbCopiesBeforeThrow = TypeStats::_stats._nbCopiesBeforeThrow;
+  constexpr int kNbListCopies = 3;  // to build the list: GCC before 12 leaks its first elements if a next one throws
   int nbFailures = 0;
   for (bool failed = true; failed; nbFailures += static_cast<int>(failed)) {
-    nbCopiesBeforeThrow = nbFailures;
+    nbCopiesBeforeThrow = kNbListCopies + nbFailures;
     try {
       m = {elems[0], elems[1], elems[0]};
       failed = false;
@@ -1183,7 +1184,7 @@ void CheckBracedListAssignmentsInPlace() {
     }
     nbCopiesBeforeThrow = -1;
   }
-  EXPECT_GE(nbFailures, 5);  // 3 to build the list
+  EXPECT_GE(nbFailures, 2);
   EXPECT_EQ(m.size(), 2U);
   EXPECT_EQ(ToInt(m.at(Make<K>(1))), 10);
   EXPECT_EQ(ToInt(m.at(Make<K>(2))), 20);
@@ -1270,10 +1271,14 @@ namespace {
 // std::is_copy_constructible is true for the inner maps, but their copy does not compile.
 template <class MapType>
 void CheckMapsOfMoveOnlyValues() {
+  using K = typename MapType::key_type;
   MapType a;
   for (int i = 0; i < 20; ++i) {
-    a[Make<std::string>(i)].emplace(i, std::make_unique<int>(i));
+    a[Make<K>(i)].emplace(i, std::make_unique<int>(i));
   }
+  auto node = a.extract(Make<K>(3));
+  ASSERT_FALSE(node.empty());
+  EXPECT_TRUE(a.insert(std::move(node)).inserted);
   MapType b;
   b.merge(a);
   EXPECT_TRUE(a.empty());
@@ -1281,7 +1286,7 @@ void CheckMapsOfMoveOnlyValues() {
   const MapType c(std::move(a), typename MapType::allocator_type());
   ASSERT_EQ(c.size(), 20U);
   for (int i = 0; i < 20; ++i) {
-    EXPECT_EQ(*c.at(Make<std::string>(i)).at(i), i);
+    EXPECT_EQ(*c.at(Make<K>(i)).at(i), i);
   }
 }
 }  // namespace
@@ -1289,6 +1294,11 @@ void CheckMapsOfMoveOnlyValues() {
 TEST(HashTableTest, MapsOfMoveOnlyValues) {
   CheckMapsOfMoveOnlyValues<HashMap<std::string, HashMap<int, std::unique_ptr<int>>>>();
   CheckMapsOfMoveOnlyValues<SmallHashMap<std::string, HashMap<int, std::unique_ptr<int>>, 4>>();
+  CheckMapsOfMoveOnlyValues<HashMap<ComplexTriviallyRelocatableType, HashMap<int, std::unique_ptr<int>>, ConvHash>>();
+  CheckMapsOfMoveOnlyValues<
+      FlatHashMap<ComplexTriviallyRelocatableType, HashMap<int, std::unique_ptr<int>>, ConvHash>>();
+  CheckMapsOfMoveOnlyValues<
+      SmallHashMap<ComplexTriviallyRelocatableType, HashMap<int, std::unique_ptr<int>>, 4, ConvHash>>();
 }
 
 TEST(HashTableTest, BracedListAssignments) {

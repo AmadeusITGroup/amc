@@ -1024,6 +1024,9 @@ TYPED_TEST(HashMapTest, RangeInsertionsAndMergesIntoALargeIndex) {
     // half of the keys of the source are present
     MapType source1;
     MapType source2;
+    if (length == elems.size()) {
+      source2.reserve(SizeOf<MapType>(kLargeIndexSize));
+    }
     for (int i = 350; i < 1050; ++i) {
       source1.try_emplace(Make<K>(i), Make<V>(i + 2000));
       source2.try_emplace(Make<K>(i), Make<V>(i + 2000));
