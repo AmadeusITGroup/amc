@@ -1095,6 +1095,9 @@ class AMC_EMPTY_BASES HashTable
     if (_size != o._size) {
       return false;
     }
+    if (_size == 0) {
+      return true;
+    }
     if constexpr (kFlat) {
       if constexpr (std::is_nothrow_invocable<const Hash&, const Key&>::value) {
         if (_salt != o._salt && o.groupCount() >= kSearchLookAheadMinGroups) {
@@ -1109,7 +1112,7 @@ class AMC_EMPTY_BASES HashTable
       if constexpr (kCacheHash && std::is_empty<Hash>::value) {
         if (hasIndex() && o.hasIndex() && _salt == o._salt) {
           if (AMC_UNLIKELY(o.groupCount() >= kSearchLookAheadMinGroups)) {
-            return denseEqualsAhead<true>(o);
+            return _size == this->_end ? denseEqualsAhead<true, true>(o) : denseEqualsAhead<true, false>(o);
           }
           // Same stateless hash function and salt: the stored hashes are the ones of 'o'.
           if (_size == this->_end) {
@@ -1131,7 +1134,7 @@ class AMC_EMPTY_BASES HashTable
       if constexpr (std::is_nothrow_invocable<const Hash&, const Key&>::value) {
         if (AMC_UNLIKELY(o.hasIndex() &&
                          o.groupCount() >= (kCacheHash ? kSearchLookAheadMinGroups : kMergeLookAheadMinGroups))) {
-          return denseEqualsAhead<false>(o);
+          return _size == this->_end ? denseEqualsAhead<false, true>(o) : denseEqualsAhead<false, false>(o);
         }
       }
       if (_size == this->_end) {
@@ -1864,21 +1867,21 @@ class AMC_EMPTY_BASES HashTable
   }
 
   /// Dense operator== with two-stage look-ahead (prefetch home bucket, then matching element slot).
-  template <bool kReuseHash>
+  template <bool kReuseHash, bool kNoHoles>
   AMC_HASHTABLE_NOINLINE bool denseEqualsAhead(const HashTable& o) const {
     constexpr unsigned int kRing = 2U * kIndexLookAhead;
     constexpr unsigned int kStage2 = kIndexLookAhead;
 
-    const SlotT* pElems[kRing];
-    std::uint64_t hashes[kRing];
-
-    unsigned int r = 0;
-    unsigned int s = 0;
-    unsigned int w = 0;
-
     [[maybe_unused]] const std::uint64_t spread = o.spreadSalt();
 
-    const auto equalIn = [&o](const SlotT* pElem, std::uint64_t h) {
+    const auto hashOf = [&](const SlotT* pElem) AMC_HASHTABLE_INLINE_LAMBDA {
+      if constexpr (kReuseHash) {
+        return pElem->hash;
+      } else {
+        return o.hashWith(KeyOf(*pElem), spread);
+      }
+    };
+    const auto equalIn = [&o](const SlotT* pElem, std::uint64_t h) AMC_HASHTABLE_INLINE_LAMBDA {
       if constexpr (kInlinePastHome) {
         return o.denseEqualElem(pElem, h);
       } else {
@@ -1886,40 +1889,80 @@ class AMC_EMPTY_BASES HashTable
       }
     };
 
-    for (const_iterator it = begin(), last = end(); it != last; ++it) {
-      if (w - r == kRing) {
+    if constexpr (kNoHoles) {
+      // No holes: elements are contiguous, so neither alive bytes nor a ring of element pointers are needed.
+      std::uint64_t hashes[kRing];
+      const SlotT* const pBase = elems();
+      const std::size_t n = _size;
+      const std::size_t n2 = std::min(n, static_cast<std::size_t>(kRing));
+      std::size_t i = 0;
+      for (; i < n2; ++i) {
+        const std::uint64_t h = hashOf(pBase + i);
+        o.prefetchHome(h);
+        hashes[i] = h;
+        if (i >= kStage2) {
+          o.prefetchSlot(hashes[i - kStage2]);
+        }
+      }
+      for (; i < n; ++i) {
+        const unsigned int slot = static_cast<unsigned int>(i) & (kRing - 1U);
+        if (!equalIn(pBase + (i - kRing), hashes[slot])) {
+          return false;
+        }
+        const std::uint64_t h = hashOf(pBase + i);
+        o.prefetchHome(h);
+        hashes[slot] = h;
+        o.prefetchSlot(hashes[slot ^ kStage2]);
+      }
+      std::size_t s = n >= kStage2 ? n - kStage2 : std::size_t{0};
+      for (std::size_t r = n - n2; r < n; ++r) {
+        if (s < n) {
+          o.prefetchSlot(hashes[static_cast<unsigned int>(s) & (kRing - 1U)]);
+          ++s;
+        }
+        if (!equalIn(pBase + r, hashes[static_cast<unsigned int>(r) & (kRing - 1U)])) {
+          return false;
+        }
+      }
+      return true;
+    } else {
+      const SlotT* pElems[kRing];
+      std::uint64_t hashes[kRing];
+
+      unsigned int r = 0;
+      unsigned int s = 0;
+      unsigned int w = 0;
+
+      for (const_iterator it = begin(), last = end(); it != last; ++it) {
+        if (w - r == kRing) {
+          if (!equalIn(pElems[r & (kRing - 1U)], hashes[r & (kRing - 1U)])) {
+            return false;
+          }
+          ++r;
+        }
+        const SlotT* const pElem = it._pSlot;
+        const std::uint64_t h = hashOf(pElem);
+        o.prefetchHome(h);
+        pElems[w & (kRing - 1U)] = pElem;
+        hashes[w & (kRing - 1U)] = h;
+        ++w;
+        if (w - s == kStage2) {
+          o.prefetchSlot(hashes[s & (kRing - 1U)]);
+          ++s;
+        }
+      }
+      while (r != w) {
+        if (s != w) {
+          o.prefetchSlot(hashes[s & (kRing - 1U)]);
+          ++s;
+        }
         if (!equalIn(pElems[r & (kRing - 1U)], hashes[r & (kRing - 1U)])) {
           return false;
         }
         ++r;
       }
-      const SlotT* const pElem = it._pSlot;
-      std::uint64_t h;
-      if constexpr (kReuseHash) {
-        h = pElem->hash;
-      } else {
-        h = o.hashWith(KeyOf(*pElem), spread);
-      }
-      o.prefetchHome(h);
-      pElems[w & (kRing - 1U)] = pElem;
-      hashes[w & (kRing - 1U)] = h;
-      ++w;
-      if (w - s == kStage2) {
-        o.prefetchSlot(hashes[s & (kRing - 1U)]);
-        ++s;
-      }
+      return true;
     }
-    while (r != w) {
-      if (s != w) {
-        o.prefetchSlot(hashes[s & (kRing - 1U)]);
-        ++s;
-      }
-      if (!equalIn(pElems[r & (kRing - 1U)], hashes[r & (kRing - 1U)])) {
-        return false;
-      }
-      ++r;
-    }
-    return true;
   }
 
   void destroyElements() noexcept {
