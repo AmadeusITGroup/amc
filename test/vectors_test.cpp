@@ -404,6 +404,21 @@ TYPED_TEST(VectorTest, SelfAssignment) {
   EXPECT_EQ(v, VectorType({2, 2}));
 }
 
+// The value given to assign is not copied on the stack, smaller than these elements, even if it is one of them
+TEST(VectorTest, AssignElementsLargerThanTheStack) {
+  struct Large {
+    char bytes[16U << 20U];
+  };
+  const std::unique_ptr<Large> pLarge(new Large);
+  std::fill_n(pLarge->bytes, sizeof(Large), 'a');
+  vector<Large> v;
+  v.reserve(2);
+  v.assign(1, *pLarge);
+  v.assign(2, v[0]);
+  EXPECT_EQ(v[0].bytes[0], 'a');
+  EXPECT_EQ(v[1].bytes[sizeof(Large) - 1U], 'a');
+}
+
 // A negative count of a signed size type is not taken as a smaller size: like the huge count it converts to for
 // std::vector, it exceeds max_size() and throws, leaving the vector unchanged.
 TYPED_TEST(VectorTest, NegativeCountThrows) {
