@@ -22,14 +22,14 @@ text(ax, x0, y0 - 7.0, '12 fingerprints: one byte per slot, 0 = empty slot', fs=
 text(ax, x0 + 16 * cw, y0 - 7.0, '8 overflow counters: 4 bits per class, saturate at 15', fs=6.8, color=AMBER, bold=True, ha='right')
 
 ym = 14.5
-text(ax, x0, ym + 9.8, 'matchFingerprint(0x6C)', fs=7.2, bold=True, mono=True)
+text(ax, x0, ym + 9.8, 'matchTopByte(0x6C)', fs=7.2, bold=True, mono=True)
 text(ax, x0 + 36, ym + 9.8, 'one 16-byte load, one SIMD compare', fs=6.2)
 bits = ['0'] * 16
 bits[8] = '1'
 cells(ax, x0, ym, bits, cw, 6.5, fc=[WHITE] * 8 + [CHERRY] + [WHITE] * 3 + [LGRAY] * 4, ec=[TXT] * 12 + [MGRAY] * 4, fs=7.5,
       color=[GRAY] * 8 + [WHITE] + [GRAY] * 3 + [MGRAY] * 4, bold=[False] * 8 + [True] + [False] * 7)
 arrow(ax, (x0 + 8.5 * cw, y0 - 4.2), (x0 + 8.5 * cw, ym + 6.5), color=CHERRY, lw=0.9, ls=(0, (2, 1.5)))
-text(ax, x0 + 14 * cw, ym - 2.6, 'counter bytes: masked out', fs=5.8, color=GRAY, ha='center')
+text(ax, x0 + 14 * cw, ym - 2.6, 'counter bytes: ignored', fs=5.8, color=GRAY, ha='center')
 text(ax, x0, ym - 2.8, 'bit mask of the matching lanes   →   candidate: lane 8   →   compare the key stored in that slot', fs=6.4)
 text(ax, x0, 4.0, 'SSE2 on x86, NEON on ARM (4 mask bits per lane), two 8-byte integer words elsewhere. The same compare with 0 gives the empty lanes.',
      fs=6.0, color=GRAY, italic=True)

@@ -13,6 +13,22 @@
 
 namespace amc {
 
+#ifdef __GNUC__
+// The class of the tables of the dense storage may be instantiated explicitly: sets, which have no mapped values, and
+// maps, of elements trivially relocatable or not, with an inline storage or without
+template class HashTable<std::string, void, std::hash<std::string>, std::equal_to<std::string>,
+                         HashSet<std::string>::allocator_type, HashSet<std::string>::size_type, 0, false>;
+template class HashTable<std::string, void, std::hash<std::string>, std::equal_to<std::string>,
+                         SmallHashSet<std::string, 4>::allocator_type, SmallHashSet<std::string, 4>::size_type, 4,
+                         false>;
+template class HashTable<short, void, std::hash<short>, std::equal_to<short>, HashSet<short>::allocator_type,
+                         HashSet<short>::size_type, 0, false>;
+template class HashTable<short, int, std::hash<short>, std::equal_to<short>, HashMap<short, int>::allocator_type,
+                         HashMap<short, int>::size_type, 0, false>;
+template class HashTable<short, int, std::hash<short>, std::equal_to<short>,
+                         SmallHashMap<short, int, 4>::allocator_type, SmallHashMap<short, int, 4>::size_type, 4, false>;
+#endif
+
 namespace {
 struct AvalanchingCountingStringHash {
   using is_avalanching = void;
@@ -636,6 +652,29 @@ TEST(HashTableTest, FunctionPointerAndFinalHashes) {
   EXPECT_EQ(m.hash_function(), &HashIntFunction);
   HashMap<int, int, std::size_t (*)(const int&)> copy(m);
   EXPECT_TRUE(copy == m);
+}
+
+TEST(HashTableTest, EmplaceMovesTheElementOnce) {
+  struct ThrowingMove {
+    static int& NbMoves() {
+      static int nbMoves = 0;
+      return nbMoves;
+    }
+
+    explicit ThrowingMove(int) {}
+    ThrowingMove(ThrowingMove&&) noexcept(false) { ++NbMoves(); }
+  };
+  const ChecksMoves noMoves(Moves::kNever);  // the checks move the elements at other insertions
+  HashMap<int, ThrowingMove> emplaced;
+  HashMap<int, ThrowingMove> tried;
+  for (int i = 0; i < 200; ++i) {
+    ThrowingMove::NbMoves() = 0;
+    tried.try_emplace(i, i);
+    const int nbMovesOfGrowth = ThrowingMove::NbMoves();  // with the new element, 0 if the table does not grow
+    ThrowingMove::NbMoves() = 0;
+    emplaced.emplace(std::piecewise_construct, std::forward_as_tuple(i), std::forward_as_tuple(i));
+    ASSERT_EQ(ThrowingMove::NbMoves(), std::max(nbMovesOfGrowth, 1)) << i;
+  }
 }
 
 TEST(HashTableTest, NodesSharedWithTheAmcSets) {

@@ -756,6 +756,44 @@ struct RelocatableThrowingMoveType : ThrowingMoveType {
   using ThrowingMoveType::ThrowingMoveType;
 };
 
+namespace {
+struct FirstOfPairHash {
+  template <class P>
+  std::size_t operator()(const P& p) const {
+    return std::hash<int>()(static_cast<int>(p.second));
+  }
+};
+}  // namespace
+
+// The node of a set of pairs moves both members, also when the move of the second one may throw: only the node of a map
+// copies its key then. The first one here cannot be copied, although it is said to be copy constructible.
+TEST(HashTableTest, NodesOfSetsOfPairsAreMoved) {
+  using Pair = std::pair<std::vector<std::unique_ptr<int>>, ThrowingMoveType>;
+  static_assert(std::is_copy_constructible<Pair::first_type>::value, "std::vector does not look at its elements");
+  using SetType = HashSet<Pair, FirstOfPairHash>;
+  static SetType::node_type node;  // GCC 13 warns that a local one moves an uninitialized element
+  EXPECT_TRUE(node.empty());
+  SetType::node_type other(std::move(node));
+  EXPECT_TRUE(other.empty());
+  other = SetType::node_type();
+  EXPECT_TRUE(other.empty());
+
+  using CountedPair = std::pair<std::shared_ptr<int>, ThrowingMoveType>;
+  using CountedSet = HashSet<CountedPair, FirstOfPairHash>;
+  const auto counted = std::make_shared<int>(1);
+  CountedSet::node_type counting;
+  {
+    CountedSet s;
+    s.emplace(counted, 1);
+    counting = s.extract(s.begin());
+  }
+  EXPECT_EQ(counted.use_count(), 2);
+  ThrowingMoveType::NbMovesBeforeThrow() = 0;
+  EXPECT_THROW(CountedSet::node_type moved(std::move(counting)), MoveForbiddenException);
+  ThrowingMoveType::NbMovesBeforeThrow() = -1;
+  EXPECT_EQ(counting.value().first, nullptr);  // moved, not copied  NOLINT(bugprone-use-after-move)
+}
+
 // The element of a node is copied (its move may throw) before a full table grows for it: if the copy throws, the table
 // is unchanged (same buckets, elements in place, still inline for a SmallHashMap), and so is the node
 template <class MapType>
@@ -1787,6 +1825,45 @@ TEST(HashTableTest, FailingCopiesWhichLeaveOutTheHoles) {
       CheckLookups(b);
     }
   }
+}
+
+// Moved to another allocator, a table whose holes are left out hashes all its keys before it moves an element: if the
+// hash function throws, the source keeps its mapped values.
+TEST(HashTableTest, ThrowingHashOfMovesBetweenAllocators) {
+  const auto check = [](const auto* type) {
+    static_cast<void>(type);  // MSVC refuses [[maybe_unused]] there in C++17
+    using MapType = std::remove_cv_t<std::remove_pointer_t<decltype(type)>>;
+    using Alloc = typename MapType::allocator_type;
+    MapType m(Alloc(ArenaAllocator(1)));
+    for (int i = 0; i < 100; ++i) {
+      m.try_emplace(i, std::make_unique<int>(i));
+    }
+    for (int i = 0; i < 99; ++i) {
+      if (i % 4 != 0) {
+        m.erase(i);
+      }
+    }
+    const auto size = m.size();
+    MapType other(Alloc(ArenaAllocator(2)));
+    ThrowingHash::ThrowingKey() = 60;
+    EXPECT_THROW(MapType moved(std::move(m), Alloc(ArenaAllocator(2))), HashException);
+    EXPECT_THROW(other = std::move(m), HashException);
+    ThrowingHash::ThrowingKey() = -1;
+    ASSERT_EQ(m.size(), size);  // NOLINT(bugprone-use-after-move)
+    for (const auto& [key, value] : m) {
+      ASSERT_TRUE(value != nullptr) << key;
+      EXPECT_EQ(*value, key);
+    }
+    CheckLookups(m);
+    other = std::move(m);
+    EXPECT_EQ(other.size(), size);
+    EXPECT_EQ(*other.at(60), 60);
+    CheckLookups(other);
+  };
+  using Arena = ArenaAllocatorOf<std::pair<const int, std::unique_ptr<int>>>;
+  check(static_cast<const HashMap<int, std::unique_ptr<int>, ThrowingHash, std::equal_to<int>, Arena>*>(nullptr));
+  check(
+      static_cast<const SmallHashMap<int, std::unique_ptr<int>, 4, ThrowingHash, std::equal_to<int>, Arena>*>(nullptr));
 }
 
 // The hash functions (and key equality predicates) whose copies or swaps throw leave the tables valid

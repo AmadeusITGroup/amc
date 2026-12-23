@@ -304,7 +304,7 @@ TYPED_TEST(HashMapTest, EqualityWithALargeIndex) {
   }
 }
 
-// The rebuild of a large index (look-ahead loops of HashTable::indexAllElements) keeps the elements, with or without
+// The rebuild of a large index (look-ahead loops of HashTable::buildIndex) keeps the elements, with or without
 // holes in the dense storage, and with fewer elements than the look-ahead distance.
 TYPED_TEST(HashMapTest, RehashOfALargeIndex) {
   using MapType = TypeParam;

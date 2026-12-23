@@ -3,6 +3,9 @@
 
 #include <array>
 #include <stdexcept>
+#ifdef __linux__
+#include <pthread.h>
+#endif
 
 #include "hashtablestestcommon.hpp"
 
@@ -211,6 +214,51 @@ TEST(HashTableTest, SwapOfInlineAndIndexedSmallTables) {
   big.rehash(0);
   EXPECT_EQ(big.bucket_count(), 0U);
 }
+
+#ifdef __linux__
+// The swap of tables whose inline storage is large does not need room for both of them in the stack
+TEST(HashTableTest, SwapOfLargeInlineStorages) {
+  if (hash_details::kAsanAnnotations) {
+    GTEST_SKIP() << "the inline elements go aside with the annotations";
+  }
+  struct Element {
+    std::array<unsigned char, 4000> bytes;
+  };
+  using MapType = SmallHashMap<int, Element, 256>;  // 1 MB
+  struct Maps {
+    MapType a, b, indexed;
+  };
+  // allocated before the stack of the thread, hence not below it: an overflow of this stack is not left unnoticed
+  const auto pMaps = std::make_unique<Maps>();
+  auto& [a, b, indexed] = *pMaps;
+  a[1].bytes[7] = 1;
+  b[2].bytes[7] = 2;
+  b[3].bytes[7] = 3;
+  for (int i = 0; i < 300; ++i) {
+    indexed[i].bytes[7] = static_cast<unsigned char>(i);
+  }
+  pthread_attr_t attributes;
+  ASSERT_EQ(pthread_attr_init(&attributes), 0);
+  ASSERT_EQ(pthread_attr_setstacksize(&attributes, 1536U * 1024U), 0);
+  const auto swapMaps = [](void* pArg) -> void* {
+    auto& maps = *static_cast<Maps*>(pArg);
+    maps.a.swap(maps.b);
+    maps.a.swap(maps.indexed);
+    return nullptr;
+  };
+  pthread_t thread;
+  ASSERT_EQ(pthread_create(&thread, &attributes, swapMaps, pMaps.get()), 0);
+  EXPECT_EQ(pthread_join(thread, nullptr), 0);
+  EXPECT_EQ(pthread_attr_destroy(&attributes), 0);
+  EXPECT_EQ(a.size(), 300U);
+  EXPECT_EQ(a.at(299).bytes[7], 299U % 256U);
+  EXPECT_EQ(b.size(), 1U);
+  EXPECT_EQ(b.at(1).bytes[7], 1U);
+  EXPECT_EQ(indexed.size(), 2U);
+  EXPECT_EQ(indexed.at(2).bytes[7], 2U);
+  EXPECT_EQ(indexed.at(3).bytes[7], 3U);
+}
+#endif
 
 // The elements of the flat storage which are not trivially copy constructible are copied one by one: if a copy throws,
 // the copies already made are destroyed, and the source is unchanged
@@ -433,7 +481,7 @@ TEST(HashTableTest, LoweredThresholdKept) {
 // The growth of the flat storage doubles or quadruples its index: the elements of an old group in their home group go
 // to the new group g + k * old count (see rehashFlat), the other ones (overflowed, also around the end of the index, or
 // whose new home group is full) are placed like insertions. Keys crowding the first and the last home groups, compared
-// with std::set, in the growing table and in copies whose index quadruples.
+// with std::set, in the growing table and in copies whose index quadruples, then doubles.
 TEST(HashTableTest, FlatGrowthWithOverflows) {
   using SetType = FlatHashSet<std::uint64_t, IdentityHash>;
   SetType s;
@@ -495,6 +543,13 @@ TEST(HashTableTest, FlatGrowthWithOverflows) {
       SetType quadrupled(s);
       quadrupled.rehash(4U * quadrupled.bucket_count());
       ASSERT_EQ(quadrupled.bucket_count(), 4U * s.bucket_count());
+      checkSet(quadrupled);
+      if (::testing::Test::HasFatalFailure()) {
+        return;
+      }
+      // beyond kPrefetchMinGroups groups, the elements do not keep their lanes
+      quadrupled.rehash(2U * quadrupled.bucket_count());
+      ASSERT_EQ(quadrupled.bucket_count(), 8U * s.bucket_count());
       checkSet(quadrupled);
       if (::testing::Test::HasFatalFailure()) {
         return;

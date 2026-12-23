@@ -557,13 +557,13 @@ L 419.527559 31.181102
     <text style="font-weight: 700; font-size: 6.8px; font-family: 'Carlito', 'Calibri', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #e08a00" x="445.03937" y="82.250782" transform="rotate(-0 445.03937 82.250782)">8 overflow counters: 4 bits per class, saturate at 15</text>
    </g>
    <g id="text_76">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'DejaVu Sans Mono', 'Menlo', 'Consolas', 'Liberation Mono', monospace; text-anchor: start; fill: #1f2933" x="36.850394" y="121.363724" transform="rotate(-0 36.850394 121.363724)">matchFingerprint(0x6C)</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'DejaVu Sans Mono', 'Menlo', 'Consolas', 'Liberation Mono', monospace; text-anchor: start; fill: #1f2933" x="36.850394" y="121.363724" transform="rotate(-0 36.850394 121.363724)">matchTopByte(0x6C)</text>
    </g>
    <g id="text_77">
     <text style="font-size: 6.2px; font-family: 'Carlito', 'Calibri', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #1f2933" x="138.897638" y="120.81381" transform="rotate(-0 138.897638 120.81381)">one 16-byte load, one SIMD compare</text>
    </g>
    <g id="text_78">
-    <text style="font-size: 5.8px; font-family: 'Carlito', 'Calibri', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #6b7785" x="394.015748" y="155.795089" transform="rotate(-0 394.015748 155.795089)">counter bytes: masked out</text>
+    <text style="font-size: 5.8px; font-family: 'Carlito', 'Calibri', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #6b7785" x="394.015748" y="155.795089" transform="rotate(-0 394.015748 155.795089)">counter bytes: ignored</text>
    </g>
    <g id="text_79">
     <text style="font-size: 6.4px; font-family: 'Carlito', 'Calibri', 'Arial', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #1f2933" x="36.850394" y="156.59726" transform="rotate(-0 36.850394 156.59726)">bit mask of the matching lanes   →   candidate: lane 8   →   compare the key stored in that slot</text>

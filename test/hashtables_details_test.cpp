@@ -7,10 +7,48 @@
 
 namespace amc {
 
+namespace {
+
+// The unmasked matches of the lookups and insertions for a hash of high byte 'topByte', in a group whose empty lanes
+// are 'empties', and the header stored by an insertion in each of them
+template <bool kFlat>
+void CheckTopByte(const hash_details::Group& group, std::uint8_t topByte, unsigned int empties) {
+  const auto toBits = [](hash_details::LaneMask m) {
+    unsigned int bits = 0;
+    for (; hash_details::AnyLane(m); m = hash_details::NextLanes(m)) {
+      bits |= 1U << hash_details::FirstLane(m);
+    }
+    return bits;
+  };
+  const std::uint8_t fingerprint = hash_details::FingerprintOf<kFlat>(std::uint64_t{topByte} << 56U);
+  unsigned int expected = 0;
+  for (unsigned int lane = 0; lane < hash_details::kGroupLanes; ++lane) {
+    expected |= static_cast<unsigned int>(group.bytes[lane] == fingerprint) << lane;
+  }
+  hash_details::Group::Loaded loaded;
+  ASSERT_EQ(toBits(group.matchTopByte<kFlat>(topByte)), expected);
+  ASSERT_EQ(toBits(group.loadAndMatch<kFlat>(topByte, loaded)), expected);
+  ASSERT_EQ(toBits(group.matchEmpty(loaded)), empties);
+  for (unsigned int lane = 0; lane < hash_details::kGroupLanes; ++lane) {
+    if (group.bytes[lane] == 0) {
+      hash_details::Group stored = group;
+      stored.setLane(loaded, lane);
+      hash_details::Group reference = group;
+      reference.bytes[lane] = fingerprint;
+      ASSERT_TRUE(std::equal(std::begin(stored.bytes), std::end(stored.bytes), std::begin(reference.bytes)));
+    }
+  }
+}
+
+}  // namespace
+
 // Fingerprint matching, with and without SIMD instructions, against a byte by byte comparison
 TEST(HashTableDetailsTest, MatchBytes) {
   std::mt19937 rng(3);
   hash_details::Group group;
+  // the unknown lanes of a flat iterator
+  volatile hash_details::LaneMask none = 0;
+  ASSERT_EQ(hash_details::WithoutFirstLane(none), 0U);
   const auto toBits = [](hash_details::LaneMask lanes) {
     unsigned bits = 0;
     for (; lanes != 0; lanes &= lanes - 1U) {
@@ -35,15 +73,8 @@ TEST(HashTableDetailsTest, MatchBytes) {
     // the counters bytes are not slots
     ASSERT_EQ(toBits(group.matchEmpty()), empties);
     ASSERT_EQ(toBits(group.matchFull()), ~empties & 0x0FFFU);
-    if (b != 0) {
-      ASSERT_EQ(toBits(group.matchFingerprint(b)), expected & 0x0FFFU);
-    }
-    // the lookups match the high byte of the hash, the insertions its fingerprint
-    const std::uint64_t h = std::uint64_t{b} << 56U;
-    ASSERT_EQ(group.matchTopByte<false>(b) & hash_details::kGroupLanesMask,
-              group.matchFingerprint(hash_details::FingerprintOf(h)));
-    ASSERT_EQ(group.matchTopByte<true>(b) & hash_details::kGroupLanesMask,
-              group.matchFingerprint(hash_details::FingerprintOf<true>(h)));
+    CheckTopByte<false>(group, b, empties);
+    CheckTopByte<true>(group, b, empties);
   }
   for (unsigned zeros = 0; zeros < 256; ++zeros) {
     std::uint64_t x = 0;

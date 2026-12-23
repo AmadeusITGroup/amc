@@ -1106,4 +1106,87 @@ TEST(HashTableTest, EraseLastPositionMovesEndBack) {
   }
 }
 
+namespace {
+/// Mapped value whose destructor calls a function with its identifier, unless it was moved from.
+class CallsWhenDestroyed {
+ public:
+  using trivially_relocatable = std::true_type;
+
+  static std::function<void(int)>& Callback() {
+    static std::function<void(int)> callback;
+    return callback;
+  }
+
+  explicit CallsWhenDestroyed(int id) noexcept : _id(id) {}
+  CallsWhenDestroyed(CallsWhenDestroyed&& o) noexcept : _id(std::exchange(o._id, -1)) {}
+  CallsWhenDestroyed& operator=(CallsWhenDestroyed&&) = delete;
+  ~CallsWhenDestroyed() {
+    if (_id >= 0 && Callback()) {
+      Callback()(_id);
+    }
+  }
+
+ private:
+  int _id;
+};
+
+/// Erases one key of three by erase_if, erase(k) and erase(it). The destructor of these elements erases the next key.
+template <class MapType>
+void CheckDestructorsUsingTheTable(int nbElements, bool findsItself = false, std::uint32_t reserved = 0) {
+  using K = typename MapType::key_type;
+  for (int way = 0; way < 3; ++way) {
+    MapType m;
+    m.reserve(reserved);
+    for (int i = 0; i < nbElements; ++i) {
+      m.try_emplace(Make<K>(i), i);
+    }
+    int nbDestroyed = 0;
+    CallsWhenDestroyed::Callback() = [&](int i) {
+      ++nbDestroyed;
+      ASSERT_EQ(m.contains(Make<K>(i)), findsItself) << i << ' ' << way;
+      if (!findsItself) {
+        EXPECT_EQ(m.erase(Make<K>(i)), 0U);
+      }
+      if (i % 3 == 0) {
+        EXPECT_EQ(m.erase(Make<K>(i + 1)), 1U);
+      }
+    };
+    if (way == 0) {
+      const auto nbErased = erase_if(m, [](const auto& kv) { return ToInt(kv.first) % 3 == 0; });
+      EXPECT_EQ(static_cast<int>(nbErased), nbElements / 3 * 2);
+    } else {
+      for (int i = 0; i < nbElements; i += 3) {
+        if (way == 1) {
+          EXPECT_EQ(m.erase(Make<K>(i)), 1U);
+        } else {
+          m.erase(m.find(Make<K>(i)));
+        }
+      }
+    }
+    CallsWhenDestroyed::Callback() = nullptr;
+    EXPECT_EQ(nbDestroyed, nbElements / 3 * 2);
+    EXPECT_EQ(static_cast<int>(m.size()), nbElements / 3);
+    for (int i = 0; i < 2 * nbElements; ++i) {
+      ASSERT_EQ(m.try_emplace(Make<K>(i), i).second, i >= nbElements || i % 3 != 2) << i << ' ' << way;
+    }
+    EXPECT_EQ(static_cast<int>(m.size()), 2 * nbElements);
+    CheckLookups(m);
+    EXPECT_TRUE(hash_details::TestAccess::CountersMatch(m));
+  }
+}
+}  // namespace
+
+// As with std::unordered_map, the destructor of an element erased by erase_if, erase(k) or erase(it) may erase its own
+// key, already absent (but from an inline storage, where it is still found), and other elements.
+TEST(HashTableTest, DestructorsUsingTheTable) {
+  for (const int nbElements : {9, 99}) {
+    CheckDestructorsUsingTheTable<HashMap<int, CallsWhenDestroyed>>(nbElements);
+    CheckDestructorsUsingTheTable<HashMap<std::string, CallsWhenDestroyed>>(nbElements);
+    CheckDestructorsUsingTheTable<FlatHashMap<int, CallsWhenDestroyed>>(nbElements);
+    CheckDestructorsUsingTheTable<SmallHashMap<int, CallsWhenDestroyed, 4>>(nbElements);
+    CheckDestructorsUsingTheTable<SmallHashMap<int, CallsWhenDestroyed, 100>>(nbElements, true);
+  }
+  CheckDestructorsUsingTheTable<HashMap<int, CallsWhenDestroyed>>(99, false, 300000);  // erase_if looks ahead
+}
+
 }  // namespace amc

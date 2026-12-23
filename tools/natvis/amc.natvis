@@ -123,10 +123,10 @@
   <Type Name="amc::hv2::hash_details::MapNodeHandle&lt;*,*,*&gt;">
     <AlternativeType Name="amc::hv2_checked::hash_details::MapNodeHandle&lt;*,*,*&gt;" />
     <DisplayString Optional="true" Condition="!_alloc._Has_value">empty</DisplayString>
-    <DisplayString>{{ key={_s.kv.first}, mapped={_s.kv.second} }}</DisplayString>
+    <DisplayString>{{ key={_s.v.first}, mapped={_s.v.second} }}</DisplayString>
     <Expand>
-      <Item Name="key" Optional="true" Condition="_alloc._Has_value">_s.kv.first</Item>
-      <Item Name="mapped" Optional="true" Condition="_alloc._Has_value">_s.kv.second</Item>
+      <Item Name="key" Optional="true" Condition="_alloc._Has_value">_s.v.first</Item>
+      <Item Name="mapped" Optional="true" Condition="_alloc._Has_value">_s.v.second</Item>
     </Expand>
   </Type>
 

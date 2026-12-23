@@ -578,13 +578,12 @@ class NodeHandlePrinter:
     def children(self):
         if not self._engaged():
             return
-        storage = self._val["_s"]
+        element = self._val["_s"]["v"]
         if self._is_map:
-            pair = storage["kv"]
-            yield ("key", pair["first"])
-            yield ("mapped", pair["second"])
+            yield ("key", element["first"])
+            yield ("mapped", element["second"])
         else:
-            yield ("value", storage["v"])
+            yield ("value", element)
 
 
 class _AmcSubprinter(gdb.printing.SubPrettyPrinter):

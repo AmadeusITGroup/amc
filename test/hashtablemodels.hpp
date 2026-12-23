@@ -171,7 +171,7 @@ struct TestAccess {
 
   /// The overflow counters of 't' are the ones its elements imply: for each group and class, the number of elements of
   /// the class whose probe sequence passed over the group, exact below 15. A saturated counter (15) may stand for fewer
-  /// elements, as its decrements are lost (see HashTable::uncommitIndexPos). True for a table without index.
+  /// elements, as its decrements are lost (see HashTable::uncommitByte). True for a table without index.
   template <class Table>
   static bool CountersMatch(const Table& t) {
     if (!t.hasIndex()) {
@@ -206,7 +206,7 @@ struct TestAccess {
 
   /// Whether the empty table 't' is in the state clear() leaves (true if it is not empty), as clear() then returns at
   /// once: for the dense storage no position used, no hole and the first position 0, and without lost decrements (see
-  /// HashTable::uncommitIndexPos) neither fingerprints nor overflow counters in the index. Prints the first difference.
+  /// HashTable::uncommitByte) neither fingerprints nor overflow counters in the index. Prints the first difference.
   template <class Table>
   static bool EmptyIsReset(const Table& t) {
     if (!t.empty()) {
