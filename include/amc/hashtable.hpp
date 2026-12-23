@@ -1579,10 +1579,13 @@ class AMC_EMPTY_BASES HashTable
 
     const std::uint8_t topByte = static_cast<std::uint8_t>(h >> 56U);
     const Group& group = groupAt(g);
-    LaneMask m = group.matchFingerprint(hash_details::kFingerprintTable<kFlat>.bytes[topByte]);
-    if (m != 0) {
+    LaneMask m = group.matchTopByte<kFlat>(topByte);
+    if (hash_details::AnyLane(m)) {
       if constexpr (kFlat) {
-        SlotT* const pRow = pSlots + g * kLanes;
+        SlotT* pRow = pSlots + g * kLanes;
+#if defined(__GNUC__) && !defined(__clang__) && !defined(AMC_HASHTABLE_ASAN)
+        __asm__("" : "+r"(pRow));  // GCC would add pSlots after the lane, which delays the slot
+#endif
         do {
           const std::size_t lane = hash_details::FirstLaneIndex(m);
           SlotT* const pSlot = pRow + lane;
@@ -1590,7 +1593,7 @@ class AMC_EMPTY_BASES HashTable
             return {pSlot, g * kPosStride + lane};
           }
           m &= m - 1U;
-        } while (m != 0);
+        } while (hash_details::AnyLane(m));
       } else {
         const SizeType* const pPositions = PositionsOf(group);
         do {
@@ -1601,7 +1604,7 @@ class AMC_EMPTY_BASES HashTable
             return {pSlot, kDenseElementPos ? static_cast<std::size_t>(pos) : g * kPosStride + lane};
           }
           m &= m - 1U;
-        } while (m != 0);
+        } while (hash_details::AnyLane(m));
       }
     }
 
@@ -1661,8 +1664,8 @@ class AMC_EMPTY_BASES HashTable
       }
       g = hash_details::NextGroup(g, nbVisited, heap().mask);
       const Group& group = groupAt(g);
-      LaneMask m = group.matchFingerprint(hash_details::kFingerprintTable<kFlat>.bytes[topByte]);
-      if (m != 0) {
+      LaneMask m = group.matchTopByte<kFlat>(topByte);
+      if (hash_details::AnyLane(m)) {
         if constexpr (kFlat) {
           SlotT* const pRow = pSlots + g * kLanes;
           do {
@@ -1672,7 +1675,7 @@ class AMC_EMPTY_BASES HashTable
               return {pSlot, g * kPosStride + lane};
             }
             m &= m - 1U;
-          } while (m != 0);
+          } while (hash_details::AnyLane(m));
         } else {
           const SizeType* const pPositions = PositionsOf(group);
           do {
@@ -1683,7 +1686,7 @@ class AMC_EMPTY_BASES HashTable
               return {pSlot, kElementPos ? static_cast<std::size_t>(pos) : g * kPosStride + lane};
             }
             m &= m - 1U;
-          } while (m != 0);
+          } while (hash_details::AnyLane(m));
         }
       }
       if (group.counter(topByte) == 0) {
@@ -3764,7 +3767,7 @@ class AMC_EMPTY_BASES HashTable
                                              [[maybe_unused]] SizeType endPos, const Key& key, std::uint64_t h, V&& v) {
     const std::size_t home = static_cast<std::size_t>(h) & mask;
     const std::uint8_t topByte = static_cast<std::uint8_t>(h >> 56U);
-    const std::uint8_t fingerprint = hash_details::kFingerprintTable<kFlat>.bytes[topByte];
+    const std::uint8_t fingerprint = FingerprintOf(h);
 
     Group& group = GroupAt<kGroupStride>(pGroups, home);
     [[maybe_unused]] typename Group::Loaded loaded;
@@ -5791,6 +5794,7 @@ void swap(HashTable<Key, T, Hash, KeyEqual, Alloc, SizeType, N, Flat>& lhs,
 
 #undef AMC_HASHTABLE_SSE2
 #undef AMC_HASHTABLE_NEON
+#undef AMC_HASHTABLE_FINGERPRINT_WORD
 #undef AMC_HASHTABLE_INLINE
 #undef AMC_HASHTABLE_INLINE_LAMBDA
 #undef AMC_HASHTABLE_NOINLINE

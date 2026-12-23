@@ -65,7 +65,7 @@ def mix_avalanching_dense(h):
 
 def mix_avalanching_flat(h, spread):
     p = ((h & M64) * (((spread << 1) + K_MIX) & M64)) & M64
-    return p ^ (p >> 32)
+    return ((p >> 32) | (p << 32)) & M64
 
 
 K_FLAT_END_BYTE = 1
@@ -81,7 +81,7 @@ def fingerprint_of(h, flat=False):
 
 
 def block_of(h, nb_blocks):
-    return (((h >> 32) & 0xFFFF) * nb_blocks) >> 16
+    return ((h >> 56) * nb_blocks) >> 8
 
 
 # ----------------------------------------------------------------------------- sizing

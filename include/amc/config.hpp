@@ -167,13 +167,13 @@
 #define AMC_HASHTABLE_INVALIDATION_CHECKS 1
 #endif
 
-// ABI inline namespace of HashTable, its aliases and hash_details. Bump it (hv2...) on any incompatible change of
+// ABI inline namespace of HashTable, its aliases and hash_details. Bump it (hv3...) on any incompatible change of
 // layout or element placement (hash mixing, fingerprints, counters...). Mismatched builds then fail to link where a
 // table crosses between them, but not if it is only a member of another class.
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
-#define AMC_HASHTABLE_ABI_NAMESPACE hv1_checked
+#define AMC_HASHTABLE_ABI_NAMESPACE hv2_checked
 #else
-#define AMC_HASHTABLE_ABI_NAMESPACE hv1
+#define AMC_HASHTABLE_ABI_NAMESPACE hv2
 #endif
 
 // States an invariant: asserted in debug builds, assumed by the optimizer otherwise (also avoids GCC -Warray-bounds

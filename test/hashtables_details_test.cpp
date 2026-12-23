@@ -38,6 +38,12 @@ TEST(HashTableDetailsTest, MatchBytes) {
     if (b != 0) {
       ASSERT_EQ(toBits(group.matchFingerprint(b)), expected & 0x0FFFU);
     }
+    // the lookups match the high byte of the hash, the insertions its fingerprint
+    const std::uint64_t h = std::uint64_t{b} << 56U;
+    ASSERT_EQ(group.matchTopByte<false>(b) & hash_details::kGroupLanesMask,
+              group.matchFingerprint(hash_details::FingerprintOf(h)));
+    ASSERT_EQ(group.matchTopByte<true>(b) & hash_details::kGroupLanesMask,
+              group.matchFingerprint(hash_details::FingerprintOf<true>(h)));
   }
   for (unsigned zeros = 0; zeros < 256; ++zeros) {
     std::uint64_t x = 0;
@@ -69,7 +75,7 @@ TEST(HashTableDetailsTest, OverflowCounters) {
   EXPECT_TRUE(group.decrementCounter(255));
   EXPECT_EQ(group.counter(7), 1U);
   for (std::uint8_t c = 0; c < 8; ++c) {
-    EXPECT_EQ(group.counterFromMemory(c), group.counter(c));  // read by a scalar load with NEON
+    EXPECT_EQ(group.counterFromMemory(c), group.counter(c));  // read by a scalar load with NEON and Clang
   }
   for (unsigned i = 0; i < hash_details::kGroupLanes; ++i) {
     EXPECT_EQ(group.bytes[i], 0U);  // the slots are untouched
@@ -266,13 +272,14 @@ TEST(HashTableDetailsTest, MixHash) {
     EXPECT_NE(h & 0xFFFFU,
               (hash_details::MixHash<MixedIdentityHash, true>(k, hash_details::SpreadSalt(0x100))) & 0xFFFFU);
   }
-  // in flat storage, a 64-bit 'is_avalanching' hash is still salted and folded (by multiplying with the odd spread
-  // salt), while a non-avalanching or 32-bit hash goes through the full 128-bit mix
+  // in flat storage, a 64-bit 'is_avalanching' hash is still salted (multiplied by an odd number drawn from the spread
+  // salt, then rotated by 32 bits), while a non-avalanching or 32-bit hash goes through the full 128-bit mix
   const std::uint64_t salt7 = hash_details::SpreadSalt(7);
   const std::uint64_t mixed = hash_details::MixHash<MixedIdentityHash, true>(std::uint64_t{12345}, salt7);
   const std::uint64_t flatAval = hash_details::MixHash<VoidAvalanchingHash, true>(std::uint64_t{12345}, salt7);
   EXPECT_EQ((hash_details::MixHash<TrueAvalanchingHash, true>(std::uint64_t{12345}, salt7)), flatAval);
-  EXPECT_NE(flatAval, std::uint64_t{12345});
+  const std::uint64_t product = 12345U * (2U * salt7 + hash_details::kMixMultiplier);
+  EXPECT_EQ(flatAval, (product >> 32U) | (product << 32U));
   EXPECT_NE(flatAval,
             (hash_details::MixHash<VoidAvalanchingHash, true>(std::uint64_t{12345}, hash_details::SpreadSalt(8))));
   EXPECT_NE(
@@ -343,10 +350,10 @@ TEST(HashTableTest, Sizes) {
 // member, so that code built with and without them does not exchange tables
 TEST(HashTableTest, AbiNamespace) {
 #ifdef AMC_HASHTABLE_INVALIDATION_CHECKS
-  namespace abi = hv1_checked;
+  namespace abi = hv2_checked;
   constexpr bool kChecks = true;
 #else
-  namespace abi = hv1;
+  namespace abi = hv2;
   constexpr bool kChecks = false;
 #endif
   static_assert(
