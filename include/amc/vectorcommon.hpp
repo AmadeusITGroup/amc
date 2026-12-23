@@ -348,7 +348,7 @@ inline void erase_n(T* first, SizeType n, SizeType count) {
 }
 
 /// Assign 'v' to a memory starting at 'first', with 'n' slots on initialized memory, 'count - n'
-/// slots on uninitialized memory.
+/// slots on uninitialized memory. 'v' may be one of the 'n' elements.
 /// Requirements: n < count
 template <class T, class SizeType, typename std::enable_if<!std::is_trivially_copyable<T>::value, bool>::type = true>
 inline void fill(T* first, SizeType n, SizeType count, const T& v) {
@@ -357,8 +357,23 @@ inline void fill(T* first, SizeType n, SizeType count, const T& v) {
   std::uninitialized_fill_n(first + n, count - n, v);
 }
 
-template <class T, class SizeType, typename std::enable_if<std::is_trivially_copyable<T>::value, bool>::type = true>
-inline void fill(T* first, SizeType, SizeType count, const T& v) {
+/// Trivially copyable types are filled by a single loop, as two would mispredict both lengths. Constructing an element
+/// from itself is undefined: scalars are passed by value, and an element of another type stays in place.
+template <class T, class SizeType, typename std::enable_if<std::is_scalar<T>::value, bool>::type = true>
+inline void fill(T* first, SizeType, SizeType count, T v) {
+  std::uninitialized_fill_n(first, count, v);
+}
+
+template <class T, class SizeType,
+          typename std::enable_if<std::is_trivially_copyable<T>::value && !std::is_scalar<T>::value, bool>::type = true>
+inline void fill(T* first, SizeType n, SizeType count, const T& v) {
+  const T* pv = std::addressof(v);
+  if (IsInRange(pv, first, n)) {
+    const SizeType pos = static_cast<SizeType>(pv - first);
+    std::uninitialized_fill_n(first, pos, v);
+    first += pos + 1;
+    count = static_cast<SizeType>(count - pos - 1);
+  }
   std::uninitialized_fill_n(first, count, v);
 }
 
