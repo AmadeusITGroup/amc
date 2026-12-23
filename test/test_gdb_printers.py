@@ -115,10 +115,10 @@ def run_gdb(gdb_bin, printers_py, test_bin):
     cmds.append(
         "python "
         "assert _template_prefix('amc::HashTable<int, int>') == 'amc::HashTable'; "
-        "assert _HASH_TABLE_PREFIX_RE.match(_template_prefix('amc::hv1::HashTable<int, int>')); "
+        "assert _HASH_TABLE_PREFIX_RE.match(_template_prefix('amc::hv2::HashTable<int, int>')); "
         "assert _template_prefix('amc::HashTable<int, int>::Placement') is None; "
         "assert _template_prefix('amc::HashTable<int, int>::HashedKey<int>') is None; "
-        "assert _HASH_ITER_PREFIX_RE.match(_template_prefix('amc::hv1::hash_details::HashIterator<int>')); "
+        "assert _HASH_ITER_PREFIX_RE.match(_template_prefix('amc::hv2::hash_details::HashIterator<int>')); "
         "assert _VECTOR_PREFIX_RE.match(_template_prefix('amc::Vector<int, int, int, int, 0>')); "
         "assert not _VECTOR_PREFIX_RE.match(_template_prefix('amc::vec::SmallVectorBase<int, int, int>')); "
         "assert _FLAT_SET_PREFIX_RE.match(_template_prefix('amc::FlatSet<int>')); "

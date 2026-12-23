@@ -12,8 +12,8 @@
     The elements of the hash tables are read through the 'mut' member of their slot (hash_details::ElementStorage), the
     only one that all the element types have: the slots of a map whose std::pair<Key, T> is not standard layout (a
     mapped type with public and private members, members in a base class and in the derived one, virtual functions, a
-    nested amc table...) have no 'val'. The hash tables are declared in an inline namespace, amc::hv1, or
-    amc::hv1_checked with the invalidation checks of AddressSanitizer (AMC_HASHTABLE_ABI_NAMESPACE in config.hpp): their
+    nested amc table...) have no 'val'. The hash tables are declared in an inline namespace, amc::hv2, or
+    amc::hv2_checked with the invalidation checks of AddressSanitizer (AMC_HASHTABLE_ABI_NAMESPACE in config.hpp): their
     names here change with it.
   -->
 
@@ -120,8 +120,8 @@
     </Expand>
   </Type>
 
-  <Type Name="amc::hv1::hash_details::MapNodeHandle&lt;*,*,*&gt;">
-    <AlternativeType Name="amc::hv1_checked::hash_details::MapNodeHandle&lt;*,*,*&gt;" />
+  <Type Name="amc::hv2::hash_details::MapNodeHandle&lt;*,*,*&gt;">
+    <AlternativeType Name="amc::hv2_checked::hash_details::MapNodeHandle&lt;*,*,*&gt;" />
     <DisplayString Optional="true" Condition="!_alloc._Has_value">empty</DisplayString>
     <DisplayString>{{ key={_s.kv.first}, mapped={_s.kv.second} }}</DisplayString>
     <Expand>
@@ -131,8 +131,8 @@
   </Type>
 
   <!-- hash_details::Slot<Key, T, Link, kHashed>: its element. -->
-  <Type Name="amc::hv1::hash_details::Slot&lt;*,*,*,*&gt;">
-    <AlternativeType Name="amc::hv1_checked::hash_details::Slot&lt;*,*,*,*&gt;" />
+  <Type Name="amc::hv2::hash_details::Slot&lt;*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv2_checked::hash_details::Slot&lt;*,*,*,*&gt;" />
     <DisplayString>{e.mut}</DisplayString>
     <Expand>
       <ExpandedItem>e.mut</ExpandedItem>
@@ -144,8 +144,8 @@
     alive[] holds 1 (kAliveByte) for occupied positions, 0 for holes, and 2 (kEndByte) after
     the last used position.
   -->
-  <Type Name="amc::hv1::hash_details::InlineStorage&lt;*,*&gt;">
-    <AlternativeType Name="amc::hv1_checked::hash_details::InlineStorage&lt;*,*&gt;" />
+  <Type Name="amc::hv2::hash_details::InlineStorage&lt;*,*&gt;">
+    <AlternativeType Name="amc::hv2_checked::hash_details::InlineStorage&lt;*,*&gt;" />
     <Expand>
       <CustomListItems MaxItemsPerView="5000">
         <Variable Name="pSlots" InitialValue="($T1*)slots" />
@@ -168,8 +168,8 @@
     parse, rather than the whole entry (the flat storage has no _end, _h.cap nor _h.first, and only SmallHashMap and
     SmallHashSet have _in).
   -->
-  <Type Name="amc::hv1::HashTable&lt;*,*,*,*,*,*,*,*&gt;">
-    <AlternativeType Name="amc::hv1_checked::HashTable&lt;*,*,*,*,*,*,*,*&gt;" />
+  <Type Name="amc::hv2::HashTable&lt;*,*,*,*,*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv2_checked::HashTable&lt;*,*,*,*,*,*,*,*&gt;" />
     <DisplayString Condition="$T8">{{ size={_size,d}, flat }}</DisplayString>
     <DisplayString Condition="$T7 != 0 &amp;&amp; _pGroups == 0">{{ size={_size,d}, inline }}</DisplayString>
     <DisplayString>{{ size={_size,d}, dense }}</DisplayString>
@@ -227,8 +227,8 @@
     end() has a null slot, and so has an iterator incremented past the last element: at the end byte of the dense
     storage, or at the sentinel group of the flat storage, whose byte (1) is never a fingerprint there.
   -->
-  <Type Name="amc::hv1::hash_details::HashIterator&lt;*,*,*,*&gt;">
-    <AlternativeType Name="amc::hv1_checked::hash_details::HashIterator&lt;*,*,*,*&gt;" />
+  <Type Name="amc::hv2::hash_details::HashIterator&lt;*,*,*,*&gt;">
+    <AlternativeType Name="amc::hv2_checked::hash_details::HashIterator&lt;*,*,*,*&gt;" />
     <DisplayString Condition="_pSlot == 0">end</DisplayString>
     <DisplayString>{_pSlot-&gt;e.mut}</DisplayString>
     <Expand>

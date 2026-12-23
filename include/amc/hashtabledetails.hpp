@@ -189,9 +189,9 @@ inline constexpr bool kSaltsHash =
 
 /// Produces the 64-bit internal hash from a user hash 'h' and 64-bit spread salt:
 /// - flat + is_avalanching (64-bit): multiplies by an odd multiplier drawn from the spread salt (2 spreadSalt +
-///   kMixMultiplier, odd for every salt) and folds the high half of the product into its low half, so that tables
-///   have unrelated home groups (no clustering when inserting from a flat table's iteration order) without the
-///   128-bit multiplication of the other salted hashes;
+///   kMixMultiplier, odd for every salt) and swaps the halves of the product, so that tables have unrelated home groups
+///   (no clustering when inserting from a flat table's iteration order) without the 128-bit multiplication of the
+///   other salted hashes;
 /// - other salted: MulFold(h ^ spreadSalt, kMixMultiplier) for full 128-bit mixing of non-avalanching hashes;
 /// - dense + is_avalanching: rotates right by 24 bits (or spreads on 32-bit) to decouple from low-bit sharding and
 ///   high-bit tables without paying a full mix;
@@ -201,7 +201,7 @@ inline std::uint64_t MixHash(Result h, [[maybe_unused]] std::uint64_t spreadSalt
   if constexpr (kSaltsHash<Hash, kFlat>) {
     if constexpr (kFlat && IsAvalanching<Hash>::value && sizeof(Result) >= sizeof(std::uint64_t)) {
       const std::uint64_t p = static_cast<std::uint64_t>(h) * ((spreadSalt << 1U) + kMixMultiplier);
-      return p ^ (p >> 32U);
+      return (p >> 32U) | (p << 32U);
     } else {
       return MulFold(static_cast<std::uint64_t>(h) ^ spreadSalt, kMixMultiplier);
     }
@@ -253,32 +253,42 @@ inline constexpr std::size_t kCountersByte = 12;
 /// Byte of the sentinel ending the iterations of the flat storage, never a fingerprint of the flat storage.
 inline constexpr std::uint8_t kFlatEndByte = 1;
 
+// A fingerprint as the lookups load it: 4 times in a word, which SSE2 broadcasts with a single shuffle, or a byte. A
+// macro, as no declaration may depend on AVX2: a program may mix units with and without it, or import the module.
+#if defined(AMC_HASHTABLE_SSE2) && !defined(__AVX2__)
+#define AMC_HASHTABLE_FINGERPRINT_WORD std::uint32_t
+#else
+#define AMC_HASHTABLE_FINGERPRINT_WORD std::uint8_t
+#endif
+
 /// The fingerprint of each high byte of a hash (see FingerprintOf).
+template <class Word>
 struct FingerprintTable {
-  std::uint8_t bytes[256];
+  Word words[256];
 };
 
-template <bool kFlat>
-constexpr FingerprintTable MakeFingerprintTable() noexcept {
-  FingerprintTable table{};
+template <bool kFlat, class Word>
+constexpr FingerprintTable<Word> MakeFingerprintTable() noexcept {
+  constexpr auto kOnes = static_cast<Word>(std::numeric_limits<Word>::max() / 255U);  // 1 in each byte
+  FingerprintTable<Word> table{};
   for (std::size_t i = 0; i < 256U; ++i) {
-    table.bytes[i] = static_cast<std::uint8_t>(i);
+    table.words[i] = static_cast<Word>(i * kOnes);
   }
-  table.bytes[0] = 8;
+  table.words[0] = static_cast<Word>(8U * kOnes);
   if constexpr (kFlat) {
-    table.bytes[kFlatEndByte] = 9;
+    table.words[kFlatEndByte] = static_cast<Word>(9U * kOnes);
   }
   return table;
 }
 
-template <bool kFlat>
-inline constexpr FingerprintTable kFingerprintTable = MakeFingerprintTable<kFlat>();
+template <bool kFlat, class Word>
+inline constexpr FingerprintTable<Word> kFingerprintTable = MakeFingerprintTable<kFlat, Word>();
 
 /// High byte of 'h', mapping 0 (empty slot) to 8 and, in flat storage, kFlatEndByte to 9 so both keep their 3-bit
 /// class. Read from a lookup table rather than computed with branches to keep cached lookups fast.
 template <bool kFlat = false>
 inline std::uint8_t FingerprintOf(std::uint64_t h) noexcept {
-  return kFingerprintTable<kFlat>.bytes[h >> 56U];
+  return static_cast<std::uint8_t>(kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[h >> 56U]);
 }
 
 inline unsigned int CounterShift(std::uint8_t fingerprint) noexcept { return (fingerprint & 7U) * 4U; }
@@ -311,6 +321,9 @@ using LaneMask = std::uint32_t;
 inline constexpr unsigned int kLaneStride = 1;
 inline constexpr LaneMask kGroupLanesMask = 0x0FFFU;
 #endif
+
+/// Whether a lane is set in 'm', which may have bits above the lanes, except with NEON (Group::matchTopByte).
+inline bool AnyLane(LaneMask m) noexcept { return (kLaneStride == 1 ? m & kGroupLanesMask : m) != 0; }
 
 /// Bitmask (bits 0..7) of zero bytes in 'x', without cross-byte borrows.
 inline std::uint32_t MatchZeroBytes(std::uint64_t x) noexcept {
@@ -429,10 +442,10 @@ class alignas(16) Group {
     return (counters() >> CounterShift(fingerprint)) & 0xFU;
   }
 
-  /// Scalar load of the overflow counter under NEON so the compiler avoids extracting it from the SIMD register;
-  /// skipped under ASan so locals stay on the fake stack.
+  /// Scalar load of the overflow counter under NEON so the compiler avoids extracting it from the SIMD register, and
+  /// with Clang so that a hit does not load it; skipped under ASan so locals stay on the fake stack.
   unsigned int counterFromMemory(std::uint8_t fingerprint) const noexcept {
-#if defined(AMC_HASHTABLE_NEON) && defined(__GNUC__) && !defined(AMC_HASHTABLE_ASAN)
+#if (defined(AMC_HASHTABLE_NEON) || defined(__clang__)) && defined(__GNUC__) && !defined(AMC_HASHTABLE_ASAN)
     const std::uint8_t* pBytes = bytes;
     __asm__("" : "+r"(pBytes));
     return (DecodeCounters(pBytes) >> CounterShift(fingerprint)) & 0xFU;
@@ -478,6 +491,24 @@ class alignas(16) Group {
 
   LaneMask matchFingerprint(std::uint8_t fingerprint) const noexcept {
     return matchBytes(fingerprint) & kGroupLanesMask;
+  }
+
+  /// matchFingerprint of the high byte 'topByte' of a hash, with any bits above the lanes except with NEON: AnyLane
+  /// tests the lanes without writing a register, and the first lane is the same.
+  template <bool kFlat>
+  LaneMask matchTopByte(std::uint8_t topByte) const noexcept {
+    const auto word = kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[topByte];
+#if defined(AMC_HASHTABLE_SSE2)
+    if constexpr (sizeof(word) == sizeof(std::uint32_t)) {
+      const __m128i data = _mm_load_si128(reinterpret_cast<const __m128i*>(bytes));
+      const __m128i cmp = _mm_cmpeq_epi8(data, _mm_set1_epi32(static_cast<int>(word)));
+      return static_cast<std::uint32_t>(_mm_movemask_epi8(cmp));
+    } else {
+      return matchBytes(static_cast<std::uint8_t>(word));
+    }
+#else
+    return kLaneStride == 1 ? matchBytes(word) : matchFingerprint(word);
+#endif
   }
 
   LaneMask matchEmpty() const noexcept { return matchBytes(0) & kGroupLanesMask; }
@@ -1763,10 +1794,10 @@ class TableBase {
   static std::size_t GroupOf(std::size_t indexPos) noexcept { return indexPos / kPosStride; }
   static unsigned int LaneOf(std::size_t indexPos) noexcept { return static_cast<unsigned int>(indexPos % kPosStride); }
 
-  /// Preferred slot block in the flat home group, derived from bits 32..47 of the hash.
+  /// Preferred slot block in the flat home group, from the high byte of the hash: the lookups already have it.
   template <unsigned int kNbBlocks>
   static std::size_t BlockOf(std::uint64_t h) noexcept {
-    return static_cast<std::size_t>((((h >> 32U) & 0xFFFFU) * kNbBlocks) >> 16U);
+    return static_cast<std::size_t>(((h >> 56U) * kNbBlocks) >> 8U);
   }
 
   template <std::size_t kStride>
