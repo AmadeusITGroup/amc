@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -59,10 +60,9 @@ class NodeHandle {
   NodeHandle(const NodeHandle&) = delete;
 
   /// Like the standard node handles, a moved from node is empty.
-  NodeHandle(NodeHandle&& o) noexcept(kNothrowMove) {
-    if (o._alloc) {
-      emplace(*o._alloc, std::move(o._s.v));
-      o.reset();
+  NodeHandle(NodeHandle&& o) noexcept(kNothrowMove) : _alloc(o._alloc) {
+    if (_alloc) {
+      moveFrom(o);
     }
   }
 
@@ -85,17 +85,7 @@ class NodeHandle {
         } else {
           _alloc.emplace(*o._alloc);
         }
-        if constexpr (kNothrowMove) {
-          AllocTraits::construct(*_alloc, std::addressof(_s.v), std::move(o._s.v));
-        } else {
-          AMC_TRY {
-            AllocTraits::construct(*_alloc, std::addressof(_s.v), std::move(o._s.v));
-          } AMC_CATCH_ALL {
-            _alloc.reset();
-            AMC_RETHROW;
-          }
-        }
-        o.reset();
+        moveFrom(o);
       } else {
         reset();
       }
@@ -159,12 +149,41 @@ class NodeHandle {
   template <class... Args>
   void emplace(const Alloc& alloc, Args&&... args) {
     _alloc.emplace(alloc);
+    construct(std::forward<Args>(args)...);
+  }
+
+  /// Builds the element with the allocator of this node, which is left empty if this throws: the 'construct' of the
+  /// allocator may, whatever the constructor of the element (std::pmr allocates for a string of another resource).
+  template <class... Args>
+  void construct(Args&&... args) {
     AMC_TRY {
       AllocTraits::construct(*_alloc, std::addressof(_s.v), std::forward<Args>(args)...);
     } AMC_CATCH_ALL {
       _alloc.reset();
       AMC_RETHROW;
     }
+  }
+
+  /// Whether the element of a map (its allocator has a const key) may throw after the move of its key, then copied
+  /// instead. 'Traits' is AllocTraits, dependent: MSVC would otherwise require the value_type which EmptyAlloc lacks.
+  template <class U, class Traits>
+  struct CopiesKey : std::false_type {};
+
+  template <class Key, class M, class Traits>
+  struct CopiesKey<std::pair<Key, M>, Traits>
+      : std::bool_constant<!std::is_same<typename Traits::value_type, std::pair<Key, M>>::value &&
+                           !std::is_nothrow_move_constructible<M>::value && std::is_copy_constructible<Key>::value> {};
+
+  /// Moves the element of 'o' (left intact if it throws, for a map also if its key can be copied) into this node, which
+  /// holds its allocator.
+  void moveFrom(NodeHandle& o) noexcept(kNothrowMove) {
+    if constexpr (CopiesKey<T, AllocTraits>::value) {
+      construct(std::piecewise_construct, std::forward_as_tuple(std::as_const(o._s.v.first)),
+                std::forward_as_tuple(std::move(o._s.v.second)));
+    } else {
+      construct(std::move(o._s.v));
+    }
+    o.reset();
   }
 
   void reset() noexcept {

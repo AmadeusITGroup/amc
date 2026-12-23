@@ -563,7 +563,6 @@ namespace memory_details {
 void PoisonBytes(const void* p, std::size_t n) noexcept;
 void UnpoisonBytes(const void* p, std::size_t n) noexcept;
 bool HasPoisonedBytes(const void* p, std::size_t n) noexcept;
-void RelocateDisjointBytes(void* dest, const void* src, std::size_t n) noexcept;
 template <class T>
 void ReannotateObjects(const T* first, std::size_t n) noexcept;
 }  // namespace memory_details

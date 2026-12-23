@@ -226,6 +226,201 @@ TEST(HashTableTest, FailedMergeOfUnequalAllocatorsKeepsTheElement) {
 }
 #endif
 
+#ifdef __cpp_lib_memory_resource
+// A string moved from another resource is allocated: if this throws, the hole which the element was built in stays in
+// the list of the holes, although the move constructor of the element is noexcept.
+TEST(HashTableTest, FailingPolymorphicAllocationInAHole) {
+  struct FailingResource : std::pmr::memory_resource {
+    void* do_allocate(std::size_t n, std::size_t align) override {
+      if (fails) {
+        throw std::bad_alloc();
+      }
+      return std::pmr::new_delete_resource()->allocate(n, align);
+    }
+    void do_deallocate(void* p, std::size_t n, std::size_t align) override {
+      std::pmr::new_delete_resource()->deallocate(p, n, align);
+    }
+    [[nodiscard]] bool do_is_equal(const std::pmr::memory_resource& o) const noexcept override { return this == &o; }
+
+    bool fails = false;
+  };
+  using Value = std::pair<const int, std::pmr::string>;
+  using MapType =
+      HashMap<int, std::pmr::string, std::hash<int>, std::equal_to<int>, std::pmr::polymorphic_allocator<Value>>;
+  const char* const text = "a string which is long enough to be allocated";
+  FailingResource resource;
+  MapType m(&resource);
+  m.reserve(20);  // the invalidation checks do not move the elements then
+  for (int i = 0; i < 6; ++i) {
+    m.emplace(i, text);
+  }
+  m.erase(1);
+  m.erase(3);
+  Value value(5000000, std::pmr::string(text));  // of the default resource
+  resource.fails = true;
+  EXPECT_THROW(m.insert(std::move(value)), std::bad_alloc);
+  resource.fails = false;
+  EXPECT_EQ(m.size(), 4U);
+  for (int i = 10; i < 20; ++i) {
+    EXPECT_TRUE(m.emplace(i, text).second);
+  }
+  EXPECT_EQ(m.size(), 14U);
+  for (const auto& [key, mapped] : m) {
+    EXPECT_EQ(mapped, text) << key;
+  }
+  CheckLookups(m);
+}
+#endif
+
+namespace {
+/// Allocator whose 'construct' throws once after NbBeforeThrow() calls, whatever the constructor of the element does.
+template <class T>
+struct ThrowingConstructAllocator {
+  using value_type = T;
+
+  static int& NbBeforeThrow() {
+    static int nbBeforeThrow = -1;
+    return nbBeforeThrow;
+  }
+
+  ThrowingConstructAllocator() noexcept = default;
+  template <class U>
+  ThrowingConstructAllocator(const ThrowingConstructAllocator<U>&) noexcept {}  // NOLINT(google-explicit-constructor)
+
+  T* allocate(std::size_t n) { return std::allocator<T>().allocate(n); }
+  void deallocate(T* p, std::size_t n) noexcept { std::allocator<T>().deallocate(p, n); }
+
+  template <class U, class... Args>
+  void construct(U* p, Args&&... args) {
+    if (NbBeforeThrow() >= 0 && NbBeforeThrow()-- == 0) {
+      throw std::runtime_error("construct");
+    }
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+  }
+
+  template <class U>
+  bool operator==(const ThrowingConstructAllocator<U>&) const noexcept {
+    return true;
+  }
+  template <class U>
+  bool operator!=(const ThrowingConstructAllocator<U>&) const noexcept {
+    return false;
+  }
+};
+
+/// Counts its live objects. Its move cannot throw, but its bytes are not relocated.
+struct CountedNothrowMove {
+  static int& NbLive() {
+    static int nbLive = 0;
+    return nbLive;
+  }
+
+  CountedNothrowMove() noexcept { ++NbLive(); }
+  CountedNothrowMove(CountedNothrowMove&&) noexcept { ++NbLive(); }
+  CountedNothrowMove& operator=(CountedNothrowMove&&) noexcept = default;
+  ~CountedNothrowMove() { --NbLive(); }
+};
+}  // namespace
+
+// An allocator whose 'construct' throws while the elements move, to a larger or to a smaller storage, or to the inline
+// one, leaves a valid table whose elements are destroyed once, although their move constructor is noexcept.
+TEST(HashTableTest, AllocatorThrowingWhileTheElementsMove) {
+  using Alloc = ThrowingConstructAllocator<std::pair<const int, CountedNothrowMove>>;
+  const auto check = [](const auto* type) {
+    static_cast<void>(type);  // MSVC refuses [[maybe_unused]] there in C++17
+    using MapType = std::remove_cv_t<std::remove_pointer_t<decltype(type)>>;
+    int nbFailures = 0;
+    for (const int nbErased : {0, 6}) {
+      for (int nbBefore = 0; nbBefore < 20; ++nbBefore) {
+        const auto pMap = std::make_unique<MapType>();  // not on the stack, whose annotations each throw removes
+        MapType& m = *pMap;
+        for (int i = 0; i < 8; ++i) {
+          m.try_emplace(i);
+        }
+        for (int i = 0; i < nbErased; ++i) {
+          m.erase(i);
+        }
+        const auto size = m.size();
+        Alloc::NbBeforeThrow() = nbBefore;
+        try {
+#ifdef AMC_NONSTD_FEATURES
+          m.shrink_to_fit();
+#endif
+          for (int i = 100; i < 110; ++i) {
+            m.try_emplace(i);
+          }
+        } catch (const std::runtime_error&) {
+          ++nbFailures;
+        }
+        Alloc::NbBeforeThrow() = -1;
+        ASSERT_GE(m.size(), size);
+        ASSERT_EQ(CountedNothrowMove::NbLive(), static_cast<int>(m.size())) << nbErased << ' ' << nbBefore;
+        for (int i = nbErased; i < 8; ++i) {
+          ASSERT_TRUE(m.contains(i));
+        }
+        CheckLookups(m);
+      }
+      EXPECT_EQ(CountedNothrowMove::NbLive(), 0);
+    }
+    EXPECT_GT(nbFailures, 30);
+  };
+  check(static_cast<const HashMap<int, CountedNothrowMove, std::hash<int>, std::equal_to<int>, Alloc>*>(nullptr));
+  check(
+      static_cast<const SmallHashMap<int, CountedNothrowMove, 3, std::hash<int>, std::equal_to<int>, Alloc>*>(nullptr));
+}
+
+// The same allocator, while the node of an element is built: the element stays in its table.
+TEST(HashTableTest, AllocatorThrowingInExtract) {
+  const auto check = [](auto c) {
+    using Container = decltype(c);
+    const std::vector<typename Container::value_type> elems(c.begin(), c.end());
+    Container::allocator_type::NbBeforeThrow() = 0;
+    EXPECT_THROW(static_cast<void>(c.extract(c.begin())), std::runtime_error);
+    Container::allocator_type::NbBeforeThrow() = -1;
+    EXPECT_TRUE(std::equal(c.begin(), c.end(), elems.begin(), elems.end()));
+    const typename Container::node_type node = c.extract(c.begin());
+    EXPECT_FALSE(node.empty());
+    EXPECT_EQ(c.size() + 1U, elems.size());
+  };
+  using Element = std::pair<const int, std::string>;
+  using Alloc = ThrowingConstructAllocator<Element>;
+  const std::initializer_list<Element> elems{{1, "one"}, {2, "two"}, {3, "three"}};
+  check(HashMap<int, std::string, std::hash<int>, std::equal_to<int>, Alloc>(elems));
+  check(SmallHashMap<int, std::string, 4, std::hash<int>, std::equal_to<int>, Alloc>(elems));
+  check(SmallHashMap<int, std::string, 2, std::hash<int>, std::equal_to<int>, Alloc>(elems));
+  check(HashSet<std::string, std::hash<std::string>, std::equal_to<>, ThrowingConstructAllocator<std::string>>(
+      {"one", "two", "three"}));
+}
+
+// The same allocator, while merge moves all the elements at once into a table without storage, which stays usable.
+TEST(HashTableTest, AllocatorThrowingInMerge) {
+  const auto check = [](auto source, auto value) {
+    using MapType = decltype(source);
+    for (int i = 0; i < 100; ++i) {
+      source.try_emplace(i, value());
+    }
+    const auto pMap = std::make_unique<MapType>();  // as above
+    MapType::allocator_type::NbBeforeThrow() = 50;
+    EXPECT_THROW(pMap->merge(source), std::runtime_error);
+    MapType::allocator_type::NbBeforeThrow() = -1;
+    EXPECT_TRUE(pMap->empty());
+    EXPECT_EQ(pMap->bucket_count(), 0U);
+    for (int i = 0; i < 100; ++i) {
+      ASSERT_TRUE(pMap->try_emplace(i, value()).second);
+    }
+    CheckLookups(*pMap);
+    EXPECT_TRUE(hash_details::TestAccess::CountersMatch(*pMap));
+  };
+  using Counted = std::pair<const int, CountedNothrowMove>;
+  check(HashMap<int, CountedNothrowMove, std::hash<int>, std::equal_to<int>, ThrowingConstructAllocator<Counted>>(),
+        [] { return CountedNothrowMove(); });
+  EXPECT_EQ(CountedNothrowMove::NbLive(), 0);
+  using Relocatable = ComplexTriviallyRelocatableType;
+  using RelocatableAlloc = ThrowingConstructAllocator<std::pair<const int, Relocatable>>;
+  check(FlatHashMap<int, Relocatable, std::hash<int>, std::equal_to<int>, RelocatableAlloc>(),
+        [] { return Relocatable(1U); });
+}
+
 namespace {
 /// Arena of the allocator which built each live element of the tables of BuilderArenaAllocator, and the number of
 /// elements destroyed by an allocator of another arena.

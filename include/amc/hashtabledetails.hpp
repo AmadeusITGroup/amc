@@ -248,7 +248,6 @@ inline std::uint16_t NextSalt() noexcept {
 inline std::uint16_t SaltAfterMove(std::uint16_t salt) noexcept { return static_cast<std::uint16_t>(salt + 0x9E37U); }
 
 inline constexpr std::size_t kGroupLanes = 12;
-inline constexpr std::size_t kIndexPosStride = 16;  // group * 16 + lane (power-of-two stride)
 inline constexpr std::size_t kCountersByte = 12;
 /// Byte of the sentinel ending the iterations of the flat storage, never a fingerprint of the flat storage.
 inline constexpr std::uint8_t kFlatEndByte = 1;
@@ -284,11 +283,13 @@ constexpr FingerprintTable<Word> MakeFingerprintTable() noexcept {
 template <bool kFlat, class Word>
 inline constexpr FingerprintTable<Word> kFingerprintTable = MakeFingerprintTable<kFlat, Word>();
 
+inline std::uint8_t TopByteOf(std::uint64_t h) noexcept { return static_cast<std::uint8_t>(h >> 56U); }
+
 /// High byte of 'h', mapping 0 (empty slot) to 8 and, in flat storage, kFlatEndByte to 9 so both keep their 3-bit
 /// class. Read from a lookup table rather than computed with branches to keep cached lookups fast.
 template <bool kFlat = false>
 inline std::uint8_t FingerprintOf(std::uint64_t h) noexcept {
-  return static_cast<std::uint8_t>(kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[h >> 56U]);
+  return static_cast<std::uint8_t>(kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[TopByteOf(h)]);
 }
 
 inline unsigned int CounterShift(std::uint8_t fingerprint) noexcept { return (fingerprint & 7U) * 4U; }
@@ -312,18 +313,26 @@ inline unsigned int CountTrailingZeros(std::uint64_t x) noexcept {
 }
 
 #ifdef AMC_HASHTABLE_NEON
-/// NEON has no movemask; matching sets one bit per 4-bit nibble.
+/// NEON has no movemask: a comparison is narrowed to 4 bits per lane, of which the masks keep the first one.
 using LaneMask = std::uint64_t;
 inline constexpr unsigned int kLaneStride = 4;
-inline constexpr LaneMask kGroupLanesMask = 0x0000111111111111ULL;
+inline constexpr LaneMask kLaneBits = 0x1111111111111111ULL;
 #else
 using LaneMask = std::uint32_t;
 inline constexpr unsigned int kLaneStride = 1;
-inline constexpr LaneMask kGroupLanesMask = 0x0FFFU;
+inline constexpr LaneMask kLaneBits = 0xFFFFFFFFU;
 #endif
+inline constexpr LaneMask kAllLanesBits = (LaneMask{1} << (kGroupLanes * kLaneStride)) - 1U;
+inline constexpr LaneMask kGroupLanesMask = kLaneBits & kAllLanesBits;
 
-/// Whether a lane is set in 'm', which may have bits above the lanes, except with NEON (Group::matchTopByte).
-inline bool AnyLane(LaneMask m) noexcept { return (kLaneStride == 1 ? m & kGroupLanesMask : m) != 0; }
+/// Whether a lane is set in 'm', an unmasked match of Group: it may have bits above the lanes, and has all the bits of
+/// each lane. Tested without writing a register.
+inline bool AnyLane(LaneMask m) noexcept { return (m & kAllLanesBits) != 0; }
+
+/// The unmasked match 'm' without its first lane, which must exist (NEON: without all its bits, which AnyLane tests).
+inline LaneMask NextLanes(LaneMask m) noexcept {
+  return kLaneStride == 1 ? m & (m - 1U) : m & ~(LaneMask{0xF} << CountTrailingZeros(m));
+}
 
 /// Bitmask (bits 0..7) of zero bytes in 'x', without cross-byte borrows.
 inline std::uint32_t MatchZeroBytes(std::uint64_t x) noexcept {
@@ -357,19 +366,26 @@ inline std::size_t FirstLaneIndex(LaneMask lanes) noexcept {
   __asm__("xor{l} %k0, %k0\n\ttzcnt{l} {%1, %k0|%k0, %1}" : "=&r"(lane) : "r"(lanes) : "cc");
   return lane;
 #else
-  const unsigned int bit = CountTrailingZeros(lanes);
-#if defined(__clang__)
-  // Lets Clang index 4-byte dense positions directly from the NEON bit offset without shifting.
-  AMC_ASSUME(bit % kLaneStride == 0);
+  return CountTrailingZeros(lanes) / kLaneStride;
 #endif
-  return bit / kLaneStride;
-#endif
+}
+
+/// The item of 'pItems' at the first lane of 'lanes'. The bit of a NEON lane gives its offset without a shift.
+template <class T>
+inline T* AtFirstLane(T* pItems, LaneMask lanes) noexcept {
+  if constexpr (kLaneStride != 1 && sizeof(T) % kLaneStride == 0) {
+    using Byte = typename std::conditional<std::is_const<T>::value, const char, char>::type;
+    return reinterpret_cast<T*>(reinterpret_cast<Byte*>(pItems) +
+                                CountTrailingZeros(lanes) * (sizeof(T) / kLaneStride));
+  } else {
+    return pItems + FirstLaneIndex(lanes);
+  }
 }
 
 /// First slot index in a non-empty lane mask.
 inline unsigned int FirstLane(LaneMask lanes) noexcept { return static_cast<unsigned int>(FirstLaneIndex(lanes)); }
 
-/// 'lanes' without its first lane.
+/// 'lanes', one bit per lane, without its first lane: 0 if there is none (iterator whose lanes are unknown).
 inline LaneMask WithoutFirstLane(LaneMask lanes) noexcept {
 #if defined(__BMI__) && (defined(__x86_64__) || defined(__i386__)) && defined(__GNUC__) && !defined(AMC_HASHTABLE_ASAN)
   // Zen 5's blsr depends on its destination register, as tzcnt (FirstLaneIndex): zero it first.
@@ -383,11 +399,10 @@ inline LaneMask WithoutFirstLane(LaneMask lanes) noexcept {
 
 /// Lane mask for [first, first + count), with first + count <= 12.
 inline LaneMask LanesMask(unsigned int first, unsigned int count) noexcept {
-  const LaneMask lanes = kLaneStride == 1 ? ~LaneMask{0} : static_cast<LaneMask>(0x1111111111111111ULL);
   const unsigned int nbBits = count * kLaneStride;
   const LaneMask low = nbBits >= sizeof(LaneMask) * 8U ? ~LaneMask{0} : (LaneMask{1} << nbBits) - 1U;
 
-  return (low & lanes) << (first * kLaneStride);
+  return (low & kLaneBits) << (first * kLaneStride);
 }
 
 /// Number of set lanes in 'lanes'; SWAR fallback avoids libgcc calls when POPCNT is unavailable.
@@ -406,7 +421,7 @@ inline unsigned int LaneCount(LaneMask lanes) noexcept {
 // Iterators and occupancyByteOf step across groups via std::uint8_t pointers, which requires unsigned char aliasing.
 static_assert(std::is_same_v<std::uint8_t, unsigned char>, "std::uint8_t should be unsigned char");
 
-#if defined(AMC_HASHTABLE_SSE2)
+#if defined(AMC_HASHTABLE_SSE2) || defined(AMC_HASHTABLE_NEON)
 /// Per-lane 16-byte masks (0xFF at lane, 0 elsewhere) for 16-byte aligned group-header updates (Group::setLane):
 /// avoids store-forwarding stalls against the 16-byte loads of subsequent insertions into the same group.
 struct alignas(16) LaneMaskTable {
@@ -425,7 +440,7 @@ inline constexpr LaneMaskTable kLaneMaskTable = []() noexcept {
 /**
  * 16-byte index group header: 12 8-bit fingerprints (0 = empty) followed by 8 4-bit overflow counters (one per 3-bit
  * fingerprint class). Counters are exact until saturating at 15, after which they act as upper bounds and lost
- * decrements lower the growth threshold instead (see HashTable::uncommitIndexPos).
+ * decrements lower the growth threshold instead (see HashTable::uncommitByte).
  */
 class alignas(16) Group {
  public:
@@ -481,83 +496,90 @@ class alignas(16) Group {
     const __m128i data = _mm_load_si128(reinterpret_cast<const __m128i*>(bytes));
     return static_cast<std::uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(data, _mm_set1_epi8(static_cast<char>(b)))));
 #elif defined(AMC_HASHTABLE_NEON)
-    const uint8x16_t cmp = vceqq_u8(vld1q_u8(bytes), vdupq_n_u8(b));
-    const uint8x8_t nibbles = vshrn_n_u16(vreinterpretq_u16_u8(cmp), 4);
-    return vget_lane_u64(vreinterpret_u64_u8(nibbles), 0) & 0x1111111111111111ULL;
+    return Narrow(vceqq_u8(vld1q_u8(bytes), vdupq_n_u8(b))) & kLaneBits;
 #else
     return MatchByteWords(bytes, b);
 #endif
   }
 
-  LaneMask matchFingerprint(std::uint8_t fingerprint) const noexcept {
-    return matchBytes(fingerprint) & kGroupLanesMask;
-  }
-
-  /// matchFingerprint of the high byte 'topByte' of a hash, with any bits above the lanes except with NEON: AnyLane
-  /// tests the lanes without writing a register, and the first lane is the same.
+  /// Unmasked match (see AnyLane) of the fingerprint of the high byte 'topByte' of a hash.
   template <bool kFlat>
   LaneMask matchTopByte(std::uint8_t topByte) const noexcept {
-    const auto word = kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[topByte];
-#if defined(AMC_HASHTABLE_SSE2)
-    if constexpr (sizeof(word) == sizeof(std::uint32_t)) {
-      const __m128i data = _mm_load_si128(reinterpret_cast<const __m128i*>(bytes));
-      const __m128i cmp = _mm_cmpeq_epi8(data, _mm_set1_epi32(static_cast<int>(word)));
-      return static_cast<std::uint32_t>(_mm_movemask_epi8(cmp));
-    } else {
-      return matchBytes(static_cast<std::uint8_t>(word));
-    }
-#else
-    return kLaneStride == 1 ? matchBytes(word) : matchFingerprint(word);
-#endif
+    Loaded loaded;
+    return loadAndMatch<kFlat>(topByte, loaded);
   }
 
   LaneMask matchEmpty() const noexcept { return matchBytes(0) & kGroupLanesMask; }
 
   LaneMask matchFull() const noexcept { return ~matchBytes(0) & kGroupLanesMask; }
 
-  /// Cached group header and broadcast fingerprint for full-width updates (SSE2; empty on other targets).
+  /// Group header and fingerprint of an insertion, for a full-width update of the header.
   struct Loaded {
 #if defined(AMC_HASHTABLE_SSE2)
     __m128i header;
     __m128i fp;
+#elif defined(AMC_HASHTABLE_NEON)
+    uint8x16_t header;
+    uint8x16_t fp;
+#else
+    std::uint8_t fp;
 #endif
   };
 
-  /// Loads the group header once and matches 'fingerprint'; pairs with matchEmpty(loaded) and setLane(loaded, ...).
-  AMC_HASHTABLE_INLINE LaneMask loadAndMatch(std::uint8_t fingerprint, [[maybe_unused]] Loaded& loaded) const noexcept {
+  /// matchTopByte, for matchEmpty(loaded) and setLane(loaded, lane).
+  template <bool kFlat>
+  AMC_HASHTABLE_INLINE LaneMask loadAndMatch(std::uint8_t topByte, Loaded& loaded) const noexcept {
+    const auto word = kFingerprintTable<kFlat, AMC_HASHTABLE_FINGERPRINT_WORD>.words[topByte];
 #if defined(AMC_HASHTABLE_SSE2)
     loaded.header = _mm_load_si128(reinterpret_cast<const __m128i*>(bytes));
-    loaded.fp = _mm_set1_epi8(static_cast<char>(fingerprint));
-    return static_cast<std::uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(loaded.header, loaded.fp))) & kGroupLanesMask;
+    loaded.fp = Broadcast(word);
+    return static_cast<std::uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(loaded.header, loaded.fp)));
+#elif defined(AMC_HASHTABLE_NEON)
+    loaded.header = vld1q_u8(bytes);
+    loaded.fp = vdupq_n_u8(word);
+    return Narrow(vceqq_u8(loaded.header, loaded.fp));
 #else
-    return matchFingerprint(fingerprint);
+    loaded.fp = word;
+    return matchBytes(word);
 #endif
   }
 
-  /// Empty lanes of a header previously loaded by loadAndMatch().
+  /// Unmasked match (see AnyLane) of the empty lanes of a header loaded by loadAndMatch().
   AMC_HASHTABLE_INLINE LaneMask matchEmpty([[maybe_unused]] const Loaded& loaded) const noexcept {
 #if defined(AMC_HASHTABLE_SSE2)
-    return static_cast<std::uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(loaded.header, _mm_setzero_si128()))) &
-           kGroupLanesMask;
+    return static_cast<std::uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(loaded.header, _mm_setzero_si128())));
+#elif defined(AMC_HASHTABLE_NEON)
+    return Narrow(vceqq_u8(loaded.header, vdupq_n_u8(0)));
 #else
-    return matchEmpty();
+    return matchBytes(0);
 #endif
   }
 
-  /// Writes 'fingerprint' into empty 'lane' using the loaded header (16-byte aligned store on SSE2, byte otherwise).
-  AMC_HASHTABLE_INLINE void setLane([[maybe_unused]] const Loaded& loaded, std::size_t lane,
-                                    [[maybe_unused]] std::uint8_t fingerprint) noexcept {
+  /// Writes the loaded fingerprint into empty 'lane', with SIMD by an aligned store of the whole header.
+  AMC_HASHTABLE_INLINE void setLane(const Loaded& loaded, std::size_t lane) noexcept {
 #if defined(AMC_HASHTABLE_SSE2)
     const __m128i laneMask = _mm_load_si128(reinterpret_cast<const __m128i*>(kLaneMaskTable.rows[lane]));
     _mm_store_si128(reinterpret_cast<__m128i*>(bytes), _mm_or_si128(loaded.header, _mm_and_si128(loaded.fp, laneMask)));
+#elif defined(AMC_HASHTABLE_NEON)
+    vst1q_u8(bytes, vbslq_u8(vld1q_u8(kLaneMaskTable.rows[lane]), loaded.fp, loaded.header));
 #else
-    bytes[lane] = fingerprint;
+    bytes[lane] = loaded.fp;
 #endif
   }
 
   std::uint8_t bytes[16];
 
  private:
+#if defined(AMC_HASHTABLE_SSE2)
+  static __m128i Broadcast(std::uint32_t word) noexcept { return _mm_set1_epi32(static_cast<int>(word)); }
+  static __m128i Broadcast(std::uint8_t byte) noexcept { return _mm_set1_epi8(static_cast<char>(byte)); }
+#elif defined(AMC_HASHTABLE_NEON)
+  /// 4 bits of each byte of a comparison.
+  static LaneMask Narrow(uint8x16_t cmp) noexcept {
+    return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(cmp), 4)), 0);
+  }
+#endif
+
   /// Little-endian word of bytes 12 to 15, read and written by memcpy: MSVC reads and writes them byte by byte when
   /// they are composed with shifts.
   static std::uint32_t DecodeCounters(const std::uint8_t* pBytes) noexcept {
@@ -795,9 +817,6 @@ inline ChecksPolicy checksPolicy = ChecksPolicy::kSometimes;
 inline constexpr bool kInvalidationChecks = false;
 #endif
 
-template <class Key, class T, class Hash, class KeyEqual, class Alloc, std::uintmax_t N>
-struct AnnotatesInline : std::bool_constant<kAsanAnnotations && N != 0> {};
-
 using memory_details::PoisonBytes;
 using memory_details::UnpoisonBytes;
 
@@ -896,13 +915,14 @@ struct HashedKey {
   std::uint64_t hash;
 };
 
+/// Result of HashTable::findOrPlace: the slot of the key, or the empty byte of the index for it (none to grow first).
 template <class SlotT>
 struct Placement {
   SlotT* pSlot;
-  std::size_t indexPos;
+  std::uint8_t* pByte;
 };
 
-/// Raw slot storage: constructed/destroyed via 'mut', exposed via 'val', and overlaid with 'nextFree' for dense holes.
+/// Raw slot storage: constructed/destroyed via 'mut', exposed by value(), and overlaid with 'nextFree' for dense holes.
 template <class Value, class Mutable, class Link>
 union ElementStorage {
   ElementStorage() noexcept {}
@@ -914,59 +934,38 @@ union ElementStorage {
 
   ~ElementStorage() {}
 
-  Value& value() noexcept { return val; }
-
-  const Value& value() const noexcept { return val; }
+  const Value& value() const noexcept {
+    if constexpr (std::is_same<Value, Mutable>::value) {
+      return mut;
+    } else {
+      return val;
+    }
+  }
 
   Mutable mut;
   Value val;
   Link nextFree;
 };
 
-template <class Value, class Link>
-union ElementStorage<Value, Value, Link> {
-  ElementStorage() noexcept {}
+template <bool kHashed>
+struct CachedHash {};
 
-  ElementStorage(const ElementStorage&) = delete;
-  ElementStorage(ElementStorage&&) noexcept = delete;
-  ElementStorage& operator=(const ElementStorage&) = delete;
-  ElementStorage& operator=(ElementStorage&&) noexcept = delete;
-
-  ~ElementStorage() {}
-
-  Value& value() noexcept { return mut; }
-
-  const Value& value() const noexcept { return mut; }
-
-  Value mut;
-  Link nextFree;
-};
-
-/// Element slot, optionally prefixed with a cached hash when kHashed is true.
-template <class Key, class T, class Link, bool kHashed>
-struct Slot {
-  using Value = typename ElementTypes<Key, T>::value_type;
-  using Mutable = typename MutableOf<Key, T>::type;
-  using trivially_relocatable = std::bool_constant<ElementsRelocatable<Key, T>::value>;
-
-  Value& value() noexcept { return e.value(); }
-
-  const Value& value() const noexcept { return e.value(); }
-
-  ElementStorage<Value, Mutable, Link> e;
-};
-
-template <class Key, class T, class Link>
-struct Slot<Key, T, Link, true> {
-  using Value = typename ElementTypes<Key, T>::value_type;
-  using Mutable = typename MutableOf<Key, T>::type;
-  using trivially_relocatable = std::bool_constant<ElementsRelocatable<Key, T>::value>;
-
-  Value& value() noexcept { return e.value(); }
-
-  const Value& value() const noexcept { return e.value(); }
-
+template <>
+struct CachedHash<true> {
   std::uint64_t hash = 0;
+};
+
+/// Element slot, prefixed with a cached hash when kHashed is true.
+template <class Key, class T, class Link, bool kHashed>
+struct Slot : CachedHash<kHashed> {
+  using Value = typename ElementTypes<Key, T>::value_type;
+  using Mutable = typename MutableOf<Key, T>::type;
+  using trivially_relocatable = std::bool_constant<ElementsRelocatable<Key, T>::value>;
+
+  Value& value() noexcept { return const_cast<Value&>(e.value()); }
+
+  const Value& value() const noexcept { return e.value(); }
+
   ElementStorage<Value, Mutable, Link> e;
 };
 
@@ -1173,16 +1172,11 @@ struct MappedType {
 template <>
 struct MappedType<void> {};
 
-/// Node handle for hash maps, owning at most one element constructed and destroyed via its stored allocator.
+/// Node handle of the hash maps: the one of a set of std::pair<Key, T>, with the accessors of a map.
 template <class Key, class T, class Alloc>
-class MapNodeHandle {
+class MapNodeHandle : private set_details::NodeHandle<std::pair<Key, T>, Alloc> {
  private:
-  using AllocTraits = std::allocator_traits<Alloc>;
-  using Pair = std::pair<Key, T>;
-
-  /// As for the node handles of the sets (setnode.hpp), the construction of the element by the allocator of the node
-  /// is assumed not to throw if the move constructor of the element does not.
-  static constexpr bool kNothrowMove = std::is_nothrow_move_constructible<Pair>::value;
+  using Base = set_details::NodeHandle<std::pair<Key, T>, Alloc>;
 
  public:
   using key_type = Key;
@@ -1191,82 +1185,14 @@ class MapNodeHandle {
 
   MapNodeHandle() noexcept {}
 
-  MapNodeHandle(const MapNodeHandle&) = delete;
+  using Base::empty;
+  using Base::get_allocator;
+  using Base::operator bool;
 
-  MapNodeHandle(MapNodeHandle&& o) noexcept(kNothrowMove) {
-    if (o._alloc) {
-      if constexpr (kNothrowMove) {
-        emplace(*o._alloc, std::move(o._s.kv));
-      } else {
-        _alloc.emplace(*o._alloc);
-        AMC_TRY {
-          buildFrom(o);
-        } AMC_CATCH_ALL {
-          _alloc.reset();
-          AMC_RETHROW;
-        }
-      }
-      o.reset();
-    }
-  }
+  [[nodiscard]] key_type& key() const { return Base::value().first; }
+  [[nodiscard]] mapped_type& mapped() const { return Base::value().second; }
 
-  MapNodeHandle& operator=(const MapNodeHandle&) = delete;
-
-  MapNodeHandle& operator=(MapNodeHandle&& o) noexcept(kNothrowMove) {
-    if (this != &o) {
-      if (o._alloc) {
-        if (_alloc) {
-          AllocTraits::destroy(*_alloc, std::addressof(_s.kv));
-          if constexpr (AllocTraits::propagate_on_container_move_assignment::value) {
-            // copy constructed rather than assigned (only the move assignment must not throw): if the copy throws, this
-            // node is left empty, not with an allocator and no element
-            _alloc.reset();
-            _alloc.emplace(*o._alloc);
-          }
-        } else {
-          _alloc.emplace(*o._alloc);
-        }
-        if constexpr (kNothrowMove) {
-          AllocTraits::construct(*_alloc, std::addressof(_s.kv), std::move(o._s.kv));
-        } else {
-          AMC_TRY {
-            buildFrom(o);
-          } AMC_CATCH_ALL {
-            _alloc.reset();
-            AMC_RETHROW;
-          }
-        }
-        o.reset();
-      } else {
-        reset();
-      }
-    }
-    return *this;
-  }
-
-  ~MapNodeHandle() { reset(); }
-
-  [[nodiscard]] bool empty() const noexcept { return !_alloc.has_value(); }
-  [[nodiscard]] explicit operator bool() const noexcept { return _alloc.has_value(); }
-
-  [[nodiscard]] allocator_type get_allocator() const { return *_alloc; }
-
-  [[nodiscard]] key_type& key() const { return _s.kv.first; }
-  [[nodiscard]] mapped_type& mapped() const { return _s.kv.second; }
-
-  void swap(MapNodeHandle& o) noexcept(kNothrowMove && amc::is_nothrow_swappable<Pair>::value) {
-    if (!o._alloc) {
-      o = std::move(*this);
-    } else if (!_alloc) {
-      *this = std::move(o);
-    } else {
-      using std::swap;
-      swap(_s.kv, o._s.kv);
-      if constexpr (AllocTraits::propagate_on_container_swap::value) {
-        swap(*_alloc, *o._alloc);
-      }
-    }
-  }
+  void swap(MapNodeHandle& o) noexcept(noexcept(std::declval<Base&>().swap(std::declval<Base&>()))) { Base::swap(o); }
 
   friend void swap(MapNodeHandle& lhs, MapNodeHandle& rhs) noexcept(noexcept(lhs.swap(rhs))) { lhs.swap(rhs); }
 
@@ -1276,58 +1202,10 @@ class MapNodeHandle {
 
   struct InPlace {};
 
-  /// Node filled by 'fill' (an extraction): built in the object returned by 'extract', it is never moved, which would
-  /// copy an element whose move may throw after the element left its table.
   template <class Fill>
   MapNodeHandle(InPlace, Fill&& fill) {
     std::forward<Fill>(fill)(*this);
   }
-
-  /// Copies the key when moving T may throw so 'o' stays intact on exception (std::pair moves first before second).
-  void buildFrom(MapNodeHandle& o) {
-    if constexpr (!std::is_nothrow_move_constructible<T>::value && std::is_copy_constructible<Key>::value) {
-      AllocTraits::construct(*_alloc, std::addressof(_s.kv), std::piecewise_construct,
-                             std::forward_as_tuple(std::as_const(o._s.kv.first)),
-                             std::forward_as_tuple(std::move(o._s.kv.second)));
-    } else {
-      AllocTraits::construct(*_alloc, std::addressof(_s.kv), std::move(o._s.kv));
-    }
-  }
-
-  template <class... Args>
-  void emplace(const Alloc& alloc, Args&&... args) {
-    _alloc.emplace(alloc);
-    AMC_TRY {
-      AllocTraits::construct(*_alloc, std::addressof(_s.kv), std::forward<Args>(args)...);
-    } AMC_CATCH_ALL {
-      _alloc.reset();
-      AMC_RETHROW;
-    }
-  }
-
-  void reset() noexcept {
-    if (_alloc) {
-      AllocTraits::destroy(*_alloc, std::addressof(_s.kv));
-      _alloc.reset();
-    }
-  }
-
-  union Storage {
-    Storage() noexcept {}
-
-    Storage(const Storage&) = delete;
-    Storage(Storage&&) noexcept = delete;
-    Storage& operator=(const Storage&) = delete;
-    Storage& operator=(Storage&&) noexcept = delete;
-
-    ~Storage() {}
-
-    Pair kv;
-  };
-
-  /// Mutable because key() and mapped() return non-const references on const node handles.
-  mutable Storage _s;
-  std::optional<Alloc> _alloc;
 };
 
 template <class Key, class T, class Alloc>
@@ -1433,41 +1311,12 @@ inline constexpr bool kUnwrapsToPointer =
     false;
 #endif
 
-/// Address of the first element of a contiguous range of 'count' elements ('first' for a pointer), null if empty:
-/// 'first' is then an end iterator, which checked iterators do not dereference.
+/// Address of the first element of a contiguous range of 'count' elements, null if empty: 'first' is then an end
+/// iterator, which checked iterators do not dereference.
 template <class It, class Count>
-auto FirstAddress(const It& first, [[maybe_unused]] Count count) noexcept(noexcept(*first)) {
-  if constexpr (std::is_pointer<It>::value) {
-    return first;
-  } else {
-    return count == 0 ? nullptr : std::addressof(*first);
-  }
+auto FirstAddress(const It& first, Count count) noexcept(noexcept(*first)) {
+  return count == 0 ? nullptr : std::addressof(*first);
 }
-
-/// A scalar, or a std::pair of scalars: built alike from an lvalue and from a const lvalue.
-template <class T>
-struct IsScalarOrScalarPair : std::is_scalar<T> {};
-
-template <class A, class B>
-struct IsScalarOrScalarPair<std::pair<A, B>>
-    : std::bool_constant<std::is_scalar<A>::value && std::is_scalar<B>::value> {};
-
-template <class T>
-struct IsStdPair : std::false_type {};
-
-template <class A, class B>
-struct IsStdPair<std::pair<A, B>> : std::true_type {};
-
-struct NonConstPairSource {};
-
-struct BuiltFromNonConstOnly {
-  explicit BuiltFromNonConstOnly(NonConstPairSource&) noexcept {}
-};
-
-/// Whether std::pair has a constructor from a non-const lvalue pair, building its members from non-const lvalues
-/// (from C++23, P2321R2).
-inline constexpr bool kPairBuildsFromNonConstPair =
-    std::is_constructible<std::pair<BuiltFromNonConstOnly, int>, std::pair<NonConstPairSource, int>&>::value;
 
 /// True when forward-iterator look-ahead hashing cannot throw and preserves exact insertion order.
 template <class Key, class T, class Hash, class It, class Sentinel>
@@ -1583,7 +1432,7 @@ struct TableTraits {
   using value_type = typename Types::value_type;
 
   static constexpr bool kFlat = kFlatStorage;
-  static constexpr bool kAnnotatedInline = AnnotatesInline<Key, T, Hash, KeyEqual, Alloc, N>::value;
+  static constexpr bool kAnnotatedInline = kAsanAnnotations && N != 0;
 
   /// Cache hashes in dense slots for keys that are non-trivially copyable or larger than 16 bytes.
   static constexpr bool kCacheHash = !kFlat && (!std::is_trivially_copyable<Key>::value || sizeof(Key) > 16U);
@@ -1620,27 +1469,24 @@ class TableBase {
       static_cast<std::uint16_t>(kDefaultMaxLoadFactor * static_cast<float>(kLoadUnit));
 
   static constexpr std::size_t kLanes = kGroupLanes;
-  static constexpr std::size_t kPosStride = kIndexPosStride;
-
-  static_assert(kPosStride == sizeof(Group), "The flat storage finds the header byte of a slot at its index position");
 
   /// Quadruple small indexes up to this many groups instead of doubling, reducing rebuilds during growth.
   static constexpr std::size_t kMaxQuadrupledGroups = 16;
-
-  /// Flat storage prefetches the preferred slot cache line once the index exceeds this many groups.
-  static constexpr std::size_t kPrefetchMinGroups = 4096;
 
   /// Prefetch look-ahead distance and group-count thresholds for large-index batch loops: insertions of ranges and
   /// index rebuilds; erase(first, last), flat merges, operator== with stored hashes or flat; the other ones.
   static constexpr unsigned int kIndexLookAhead = 16;
   static_assert((kIndexLookAhead & (kIndexLookAhead - 1U)) == 0, "the rings of the look-aheads are masked");
 #ifndef AMC_HASHTABLE_TEST_THRESHOLDS
+  /// Flat storage prefetches the preferred slot cache line once the index exceeds this many groups.
+  static constexpr std::size_t kPrefetchMinGroups = 1UL << 12U;
   static constexpr std::size_t kInsertLookAheadMinGroups = 1UL << 13U;
   static constexpr std::size_t kSearchLookAheadMinGroups = 1UL << 14U;
   static constexpr std::size_t kMergeLookAheadMinGroups = 1UL << 16U;
 #else
   // Tests only (the differential test, see test/CMakeLists.txt), with the same definition in all the translation units
-  // of the program: the look-ahead loops, and the ones of indexAllElements, in tables of a few hundred elements.
+  // of the program: the look-ahead loops, and the ones of buildIndex, in tables of a few hundred elements.
+  static constexpr std::size_t kPrefetchMinGroups = 16;
   static constexpr std::size_t kInsertLookAheadMinGroups = 32;
   static constexpr std::size_t kSearchLookAheadMinGroups = 64;
   static constexpr std::size_t kMergeLookAheadMinGroups = 128;
@@ -1666,37 +1512,18 @@ class TableBase {
   static constexpr std::uintmax_t kRangeSlices = 32;
   static constexpr std::uintmax_t kEstimatedRange = kRangeSlices * 8U;
 
-  /// Sentinel returned by HashTable::findOrPlace when growth is required.
-  static constexpr std::size_t kGrowthPos = std::numeric_limits<std::size_t>::max();
-
-  /// findOrInsert reads the overflow counter of the home group with the top byte of the hash, as findInIndex, only with
-  /// GCC: Clang spills registers in the flat insertion loops then.
-#if defined(__GNUC__) && !defined(__clang__)
-  static constexpr bool kInsertCounterOfTopByte = true;
-#else
-  static constexpr bool kInsertCounterOfTopByte = false;
-#endif
-
-  /// Non-NEON Clang tests the bound before the first group so dense home misses exit in a single jump and flat misses
-  /// past home mispredict less. Other targets test it at the bottom to keep the bound check out of the home-group miss
-  /// path.
-#if defined(__clang__) && !defined(AMC_HASHTABLE_NEON)
-  static constexpr bool kBoundBeforeFirstGroup = true;
-#else
-  static constexpr bool kBoundBeforeFirstGroup = false;
-#endif
-
+  /// The fingerprint byte of an element, and its hash unless it is known to be at home.
   struct EraseInfo {
-    std::size_t indexPos;
+    std::uint8_t* pByte;
     std::uint64_t hash;
     bool atHome;
   };
 
   /// Members assigned individually rather than via braced init, so compilers that zero-initialize padding bits keep
   /// EraseInfo in registers.
-  AMC_HASHTABLE_INLINE static EraseInfo MakeEraseInfo(std::size_t indexPos, std::uint64_t hash, bool atHome) noexcept {
+  AMC_HASHTABLE_INLINE static EraseInfo MakeEraseInfo(std::uint8_t* pByte, std::uint64_t hash, bool atHome) noexcept {
     EraseInfo info;
-    info.indexPos = indexPos;
+    info.pByte = pByte;
     info.hash = hash;
     info.atHome = atHome;
     return info;
@@ -1726,12 +1553,15 @@ class TableBase {
     return (nbSlots >> 16U) * maxLoad + (((nbSlots & 0xFFFFU) * maxLoad) >> 16U);
   }
 
-  static std::size_t GroupCountFor(std::uintmax_t n, std::uint16_t mlf, std::size_t maxGroupCount) {
+  /// Smallest index with room for 'n' elements, among the ones of the growth if 'quadrupledGroups' is not 0.
+  static std::size_t GroupCountFor(std::uintmax_t n, std::uint16_t mlf, std::size_t maxGroupCount,
+                                   std::size_t quadrupledGroups = 0) {
     std::size_t nbGroups = 1;
-    for (; static_cast<std::uintmax_t>(MaxSizeOfGroups(nbGroups, mlf)) < n; nbGroups *= 2U) {
-      if (nbGroups == maxGroupCount) {
+    while (static_cast<std::uintmax_t>(MaxSizeOfGroups(nbGroups, mlf)) < n) {
+      if (nbGroups >= maxGroupCount) {
         ThrowMaxSizeExceeded();
       }
+      nbGroups = std::min(nbGroups * (nbGroups < quadrupledGroups ? 4U : 2U), maxGroupCount);
     }
     return nbGroups;
   }
@@ -1743,18 +1573,6 @@ class TableBase {
       if (nbGroups == maxGroupCount) {
         ThrowMaxSizeExceeded();
       }
-    }
-    return nbGroups;
-  }
-
-  static std::size_t GrowthGroupCountFor(std::uintmax_t n, std::uint16_t mlf, std::size_t maxGroupCount,
-                                         std::size_t quadrupledGroups) {
-    std::size_t nbGroups = 1;
-    while (static_cast<std::uintmax_t>(MaxSizeOfGroups(nbGroups, mlf)) < n) {
-      if (nbGroups >= maxGroupCount) {
-        ThrowMaxSizeExceeded();
-      }
-      nbGroups = std::min(nbGroups * (nbGroups < quadrupledGroups ? 4U : 2U), maxGroupCount);
     }
     return nbGroups;
   }
@@ -1791,13 +1609,29 @@ class TableBase {
     return cap + (bytes + sizeof(SlotT) - 1U) / sizeof(SlotT);
   }
 
-  static std::size_t GroupOf(std::size_t indexPos) noexcept { return indexPos / kPosStride; }
-  static unsigned int LaneOf(std::size_t indexPos) noexcept { return static_cast<unsigned int>(indexPos % kPosStride); }
+  /// Lane and group of the fingerprint at 'pByte': the group headers are 16-byte aligned.
+  static std::size_t LaneOf(const std::uint8_t* pByte) noexcept {
+    return reinterpret_cast<std::uintptr_t>(pByte) % sizeof(Group);
+  }
+  static Group& GroupOf(std::uint8_t* pByte) noexcept { return *reinterpret_cast<Group*>(pByte - LaneOf(pByte)); }
 
   /// Preferred slot block in the flat home group, from the high byte of the hash: the lookups already have it.
   template <unsigned int kNbBlocks>
   static std::size_t BlockOf(std::uint64_t h) noexcept {
-    return static_cast<std::size_t>(((h >> 56U) * kNbBlocks) >> 8U);
+    return (std::size_t{TopByteOf(h)} * kNbBlocks) >> 8U;
+  }
+
+  /// The lanes 'empties' of the home group of 'h' in its preferred block (BlockOf), or all of them if it is full.
+  template <unsigned int kNbBlocks>
+  AMC_HASHTABLE_INLINE static LaneMask PreferBlock(LaneMask empties, [[maybe_unused]] std::uint64_t h) noexcept {
+    if constexpr (kNbBlocks > 1) {
+      constexpr unsigned int kBlockLanes = static_cast<unsigned int>(kLanes) / kNbBlocks;
+      const LaneMask preferred =
+          empties & LanesMask(static_cast<unsigned int>(BlockOf<kNbBlocks>(h)) * kBlockLanes, kBlockLanes);
+      return preferred != 0 ? preferred : empties;
+    } else {
+      return empties;
+    }
   }
 
   template <std::size_t kStride>
@@ -1810,67 +1644,42 @@ class TableBase {
     return *reinterpret_cast<const Group*>(reinterpret_cast<const char*>(pGroups) + g * kStride);
   }
 
-  /// First empty slot along the probe sequence of 'h', preferring BlockOf(h) in the home group when kNbBlocks > 1.
-  template <std::size_t kStride, unsigned int kBlockLanes, unsigned int kNbBlocks>
-  AMC_HASHTABLE_INLINE static std::size_t FreeIndexPos(const Group* pGroups, std::uint64_t h,
-                                                       std::size_t mask) noexcept {
-    std::size_t g = static_cast<std::size_t>(h) & mask;
-    LaneMask empties = GroupAt<kStride>(pGroups, g).matchEmpty();
-    if (AMC_LIKELY(empties != 0)) {
-      if constexpr (kNbBlocks > 1) {
-        const LaneMask preferred =
-            empties & LanesMask(static_cast<unsigned int>(BlockOf<kNbBlocks>(h)) * kBlockLanes, kBlockLanes);
-        empties = preferred != 0 ? preferred : empties;
-      }
-      return g * kPosStride + FirstLane(empties);
-    }
-    std::size_t nbProbed = 1;
-    do {
-      g = NextGroup(g, nbProbed++, mask);
-      empties = GroupAt<kStride>(pGroups, g).matchEmpty();
-    } while (empties == 0);
-    return g * kPosStride + FirstLane(empties);
-  }
-
-  /// Writes the fingerprint at 'indexPos' and increments overflow counters on preceding probed groups.
+  /// Writes the fingerprint at 'pByte' and increments overflow counters on preceding probed groups.
   template <std::size_t kStride>
-  AMC_HASHTABLE_INLINE static void CommitIndexPos(Group* pGroups, std::size_t indexPos, std::uint64_t h,
-                                                  std::size_t mask) noexcept {
+  AMC_HASHTABLE_INLINE static void CommitByte(Group* pGroups, std::uint8_t* pByte, std::uint64_t h,
+                                              std::size_t mask) noexcept {
     const std::uint8_t fingerprint = FingerprintOf<kStride == sizeof(Group)>(h);
-    const std::size_t g = GroupOf(indexPos);
+    const Group* const pLast = &GroupOf(pByte);
 
-    GroupAt<kStride>(pGroups, g).bytes[LaneOf(indexPos)] = fingerprint;
-    std::size_t x = static_cast<std::size_t>(h) & mask;
-    for (std::size_t nbProbed = 1; x != g; x = NextGroup(x, nbProbed++, mask)) {
-      GroupAt<kStride>(pGroups, x).incrementCounter(fingerprint);
+    *pByte = fingerprint;
+    std::size_t g = static_cast<std::size_t>(h) & mask;
+    for (std::size_t nbProbed = 1; &GroupAt<kStride>(pGroups, g) != pLast; g = NextGroup(g, nbProbed++, mask)) {
+      GroupAt<kStride>(pGroups, g).incrementCounter(fingerprint);
     }
   }
 
-  /// Group and lane of an index position.
+  /// Group and lane of a fingerprint.
   struct GroupLane {
     std::size_t g;
     std::size_t lane;
   };
 
-  /// FreeIndexPos and CommitIndexPos in one pass (same slot, same counters), for the loops filling an index: a slot at
-  /// home skips the walk over the probed groups. kStoreHeader: the fingerprint is written by a store of the whole
-  /// header.
-  template <std::size_t kStride, unsigned int kBlockLanes, unsigned int kNbBlocks, bool kStoreHeader = false>
-  AMC_HASHTABLE_INLINE static GroupLane CommitFreeIndexPos(Group* pGroups, std::uint64_t h, std::size_t mask) noexcept {
-    const std::uint8_t fingerprint = FingerprintOf<kStride == sizeof(Group)>(h);
+  /// First empty lane along the probe sequence of 'h', in the preferred block of its home group if any (PreferBlock).
+  /// kCommit: as CommitByte in the same pass. kStoreHeader: the fingerprint is written by a store of the whole header.
+  template <std::size_t kStride, unsigned int kNbBlocks, bool kCommit = true, bool kStoreHeader = false>
+  AMC_HASHTABLE_INLINE static GroupLane FreeLane(Group* pGroups, std::uint64_t h, std::size_t mask) noexcept {
+    [[maybe_unused]] const std::uint8_t fingerprint = FingerprintOf<kStride == sizeof(Group)>(h);
     std::size_t g = static_cast<std::size_t>(h) & mask;
     Group* pGroup = &GroupAt<kStride>(pGroups, g);
     LaneMask empties = pGroup->matchEmpty();
     if (AMC_LIKELY(empties != 0)) {
-      if constexpr (kNbBlocks > 1) {
-        const LaneMask preferred =
-            empties & LanesMask(static_cast<unsigned int>(BlockOf<kNbBlocks>(h)) * kBlockLanes, kBlockLanes);
-        empties = preferred != 0 ? preferred : empties;
-      }
+      empties = PreferBlock<kNbBlocks>(empties, h);
     } else {
       std::size_t nbProbed = 1;
       do {
-        pGroup->incrementCounter(fingerprint);
+        if constexpr (kCommit) {
+          pGroup->incrementCounter(fingerprint);
+        }
         g = NextGroup(g, nbProbed++, mask);
         pGroup = &GroupAt<kStride>(pGroups, g);
         empties = pGroup->matchEmpty();
@@ -1878,37 +1687,13 @@ class TableBase {
     }
     const std::size_t lane = FirstLaneIndex(empties);
     if constexpr (kStoreHeader) {
-      typename Group::Loaded loaded;
-      (void)pGroup->loadAndMatch(fingerprint, loaded);
-      pGroup->setLane(loaded, lane, fingerprint);
-    } else {
+      Group::Loaded loaded;
+      (void)pGroup->template loadAndMatch<kStride == sizeof(Group)>(TopByteOf(h), loaded);
+      pGroup->setLane(loaded, lane);
+    } else if constexpr (kCommit) {
       pGroup->bytes[lane] = fingerprint;
     }
     return {g, lane};
-  }
-
-  /// Out-of-line flat overflow placement helpers for room-bounded batch insertions (one pass when construction cannot
-  /// throw, two passes otherwise so a throwing constructor leaves fingerprints and overflow counters untouched).
-  template <unsigned int kBlockLanes, unsigned int kNbBlocks>
-  AMC_HASHTABLE_NOINLINE static GroupLane CommitFreeFlatOverflow(Group* pGroups, std::size_t mask,
-                                                                 std::uint64_t h) noexcept {
-    return CommitFreeIndexPos<sizeof(Group), kBlockLanes, kNbBlocks>(pGroups, h, mask);
-  }
-
-  template <unsigned int kBlockLanes, unsigned int kNbBlocks>
-  AMC_HASHTABLE_NOINLINE static std::size_t FreeFlatOverflow(const Group* pGroups, std::size_t mask,
-                                                             std::uint64_t h) noexcept {
-    return FreeIndexPos<sizeof(Group), kBlockLanes, kNbBlocks>(pGroups, h, mask);
-  }
-
-  AMC_HASHTABLE_NOINLINE static void CommitFlatOverflow(Group* pGroups, std::size_t mask, std::size_t indexPos,
-                                                        std::uint64_t h) noexcept {
-    CommitIndexPos<sizeof(Group)>(pGroups, indexPos, h, mask);
-  }
-
-  template <std::size_t kStride>
-  AMC_HASHTABLE_INLINE static void ClearIndexPos(Group* pGroups, std::size_t indexPos) noexcept {
-    GroupAt<kStride>(pGroups, GroupOf(indexPos)).bytes[LaneOf(indexPos)] = 0;
   }
 
   /// Geometric extrapolation of remaining distinct keys from the first two slices, plus a 1/8 margin.
@@ -1927,48 +1712,17 @@ class TableBase {
     return nbNewKeys >= static_cast<double>(remaining) ? remaining : static_cast<std::uintmax_t>(nbNewKeys) + 1U;
   }
 
-  /// Whether [first, last) is a random-access range whose end can be capped to 'maxCount' once before the loop.
+  /// Whether the elements of [first, last) are counted by a subtraction.
   template <class It, class Sentinel>
-  static constexpr bool CanCapEnd() noexcept {
-    return std::is_same<It, Sentinel>::value && std::is_convertible<amc::detected_or_t<void, IteratorCategoryOf, It>,
-                                                                    std::random_access_iterator_tag>::value;
-  }
+  static constexpr bool kCounted =
+      std::is_same<It, Sentinel>::value &&
+      std::is_convertible<amc::detected_or_t<void, IteratorCategoryOf, It>, std::random_access_iterator_tag>::value;
 
-  /// Caps 'last' to at most 'maxCount' elements from 'first' when kCapEnd is true so the batch loop drops maxCount.
-  template <bool kCapEnd, class It, class Sentinel>
-  AMC_HASHTABLE_INLINE static void CapEnd([[maybe_unused]] const It& first, [[maybe_unused]] Sentinel& last,
-                                          [[maybe_unused]] std::uintmax_t maxCount) {
-    if constexpr (kCapEnd) {
-      if (maxCount < static_cast<std::uintmax_t>(last - first)) {
-        last = first + static_cast<typename std::iterator_traits<It>::difference_type>(maxCount);
-      }
-    }
-  }
-
-  /// Whether another element remains in the range (skips 'maxCount' when 'last' was capped by CapEnd).
-  template <bool kCapEnd, class It, class Sentinel>
+  /// Whether another element remains among the next 'maxCount' ones, to which 'last' is capped if they are counted.
+  template <class It, class Sentinel>
   AMC_HASHTABLE_INLINE static bool HasMore([[maybe_unused]] std::uintmax_t maxCount, const It& it,
                                            const Sentinel& last) noexcept(noexcept(it != last)) {
-    if constexpr (kCapEnd) {
-      return it != last;
-    } else {
-      return maxCount != 0 && it != last;
-    }
-  }
-
-  /// Whether the extra random-access iterator operations of insertBatchAheadLoop / insertBatchAheadSteadyRA cannot
-  /// throw.
-  template <bool kCapEnd, class It>
-  static constexpr bool SteadyStepNothrow() noexcept {
-    if constexpr (kCapEnd) {
-      using Diff = typename std::iterator_traits<It>::difference_type;
-      return noexcept(std::declval<It&>()[static_cast<Diff>(kIndexLookAhead)]) &&
-             noexcept(std::declval<It&>() + static_cast<Diff>(kIndexLookAhead)) &&
-             noexcept(std::declval<It&>() - static_cast<Diff>(kIndexLookAhead)) &&
-             std::is_nothrow_move_assignable<It>::value;
-    } else {
-      return true;
-    }
+    return (kCounted<It, Sentinel> || maxCount != 0) && it != last;
   }
 
   template <class Alloc>
@@ -2059,8 +1813,8 @@ class TableSizing {
   static std::size_t SmallGrowthGroupCount(std::uintmax_t inlineCap, std::uint16_t maxLoad) {
     const std::uintmax_t cap = std::min(static_cast<std::uintmax_t>(SmallGrowthCapacity(inlineCap)),
                                         static_cast<std::uintmax_t>(MaxSizeFor(kDenseMaxGroupCount, maxLoad)));
-    return TableBase::GrowthGroupCountFor(std::max(cap, inlineCap + 1U), maxLoad, kDenseMaxGroupCount,
-                                          TableBase::kMaxQuadrupledGroups);
+    return TableBase::GroupCountFor(std::max(cap, inlineCap + 1U), maxLoad, kDenseMaxGroupCount,
+                                    TableBase::kMaxQuadrupledGroups);
   }
 
   static const SizeType* PositionsOf(const Group& group) noexcept {
@@ -2088,28 +1842,19 @@ class TableSizing {
   }
 #endif
 
-  /// Out-of-line dense overflow placement for room-bounded batch insertions: commits fingerprint, overflow counters,
-  /// and element position 'pos' in a single pass.
-  AMC_HASHTABLE_NOINLINE static void PlaceDenseOverflow(Group* pGroups, std::size_t mask, std::uint64_t h,
-                                                        SizeType pos) noexcept {
-    const TableBase::GroupLane at = TableBase::CommitFreeIndexPos<kBucketBytes, kGroupLanes, 1U>(pGroups, h, mask);
-    PositionsOf(pGroups, at.g)[at.lane] = pos;
-  }
-
-  static std::size_t DenseIndexPosOf(const Group* pGroups, std::size_t mask, SizeType pos, std::uint64_t h) noexcept {
-    const std::uint8_t fingerprint = FingerprintOf(h);
+  /// The fingerprint byte of the dense element at 'pos'.
+  static std::uint8_t* DenseByteOf(Group* pGroups, std::size_t mask, SizeType pos, std::uint64_t h) noexcept {
+    const std::uint8_t topByte = TopByteOf(h);
     std::size_t g = static_cast<std::size_t>(h) & mask;
     for (std::size_t nbProbed = 1;; g = NextGroup(g, nbProbed++, mask)) {
       // the probe sequence visits every group once: past them, the hash of the key changed since its insertion
       assert(nbProbed <= mask + 1U && "element not found under the hash of its key: did the hash of the key change?");
-      const auto* const pBucket = reinterpret_cast<const char*>(pGroups) + g * kBucketBytes;
-      const Group& group = *reinterpret_cast<const Group*>(pBucket);
-      const SizeType* const pElemPositions = reinterpret_cast<const SizeType*>(pBucket + sizeof(Group));
+      Group& group = TableBase::GroupAt<kBucketBytes>(pGroups, g);
+      const SizeType* const pPositions = PositionsOf(group);
 
-      for (LaneMask m = group.matchFingerprint(fingerprint); m != 0; m &= m - 1U) {
-        const unsigned int lane = FirstLane(m);
-        if (pElemPositions[lane] == pos) {
-          return g * kIndexPosStride + lane;
+      for (LaneMask m = group.matchTopByte<false>(topByte); AnyLane(m); m = NextLanes(m)) {
+        if (*AtFirstLane(pPositions, m) == pos) {
+          return group.bytes + FirstLaneIndex(m);
         }
       }
     }
@@ -2158,42 +1903,27 @@ class LookAheadRing {
  public:
   static constexpr auto kCapacity = TableBase::kIndexLookAhead;
 
+  /// Calls 'fn' with the item pushed kCapacity calls before, if any. Returns false if 'fn' did.
   template <class Fn>
-  AMC_HASHTABLE_INLINE auto push(Item item, std::uint64_t h, Fn&& fn) {
-    using Result = std::invoke_result_t<Fn&, Item, std::uint64_t>;
+  AMC_HASHTABLE_INLINE bool push(Item item, std::uint64_t h, Fn&& fn) {
     const std::size_t k = _nbPushed & (kCapacity - 1U);
     if (_nbPushed++ < kCapacity) {
       _items[k] = item;
       _hashes[k] = h;
-      if constexpr (!std::is_void<Result>::value) {
-        return true;
-      }
-    } else {
-      const Item oldItem = _items[k];
-      const std::uint64_t oldHash = _hashes[k];
-
-      _items[k] = item;
-      _hashes[k] = h;
-      return fn(oldItem, oldHash);
+      return true;
     }
+    const Item oldItem = std::exchange(_items[k], item);
+    return fn(oldItem, std::exchange(_hashes[k], h));
   }
 
   template <class Fn>
-  AMC_HASHTABLE_INLINE auto drain(Fn&& fn) {
-    using Result = std::invoke_result_t<Fn&, Item, std::uint64_t>;
+  AMC_HASHTABLE_INLINE bool drain(Fn&& fn) {
     for (std::size_t i = _nbPushed - std::min<std::size_t>(_nbPushed, kCapacity); i < _nbPushed; ++i) {
-      const std::size_t k = i & (kCapacity - 1U);
-      if constexpr (!std::is_void<Result>::value) {
-        if (!fn(_items[k], _hashes[k])) {
-          return false;
-        }
-      } else {
-        fn(_items[k], _hashes[k]);
+      if (!fn(_items[i & (kCapacity - 1U)], _hashes[i & (kCapacity - 1U)])) {
+        return false;
       }
     }
-    if constexpr (!std::is_void<Result>::value) {
-      return true;
-    }
+    return true;
   }
 
  private:

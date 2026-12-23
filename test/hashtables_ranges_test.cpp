@@ -684,7 +684,7 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
     for (int i = 0; i < 60; ++i) {
       vec.emplace_back(i % 35, i);  // 35 distinct keys overflowing 3+ groups, plus 25 duplicates (home + past home)
     }
-    // Random-access (exercises kCapEnd and steady-state RA when reserveCount triggers insertEachAhead)
+    // Random-access (insertEachAhead when reserveCount triggers it)
     {
       MapType m = makeMap();
       m.reserve(SizeOf<MapType>(reserveCount));
@@ -1218,8 +1218,8 @@ struct ThrowingIntEqual {
 
 struct StepException {};
 
-/// Random-access iterator whose *, ++, != are noexcept (so HashesAhead is true), while operator+ can throw on a given
-/// call: exercises SteadyStepNothrow and BatchGuard in insertEachAhead when ahead = first + kIndexLookAhead throws.
+/// Random-access iterator whose *, ++, != are noexcept (so HashesAhead is true), while operator+, which caps the slices
+/// sampled by insertEstimating and reads ahead in insertEachAhead, can throw on a given call.
 struct ThrowingPlusRAIter {
   using iterator_category = std::random_access_iterator_tag;
   using value_type = std::pair<int, int>;
@@ -1234,9 +1234,16 @@ struct ThrowingPlusRAIter {
 
   const value_type* p = nullptr;
 
+  /// Convertible to the reference: the standard does not ask for more of operator[].
+  struct Proxy {
+    operator reference() const noexcept { return *p; }  // NOLINT(google-explicit-constructor)
+
+    const value_type* p;
+  };
+
   reference operator*() const noexcept { return *p; }
   pointer operator->() const noexcept { return p; }
-  reference operator[](difference_type n) const noexcept { return p[n]; }
+  Proxy operator[](difference_type n) const noexcept { return {p + n}; }
 
   ThrowingPlusRAIter& operator++() noexcept {
     ++p;
@@ -1284,7 +1291,7 @@ struct ThrowingPlusRAIter {
 
 // Exception safety of the room-bounded batch paths in insertEach (dense) and insertEachAhead (dense and flat):
 // throwing element construction, KeyEqual (at home and past home), Hash, and random-access iterator arithmetic
-// leave every previously inserted element (including pre-existing elements with startCount > 0) live with consistent
+// leave every previously inserted element (including pre-existing elements of the table) live with consistent
 // pAlive, _end, _size, overflow counters and ASan annotations (heap-allocated containers so ASan annotations stay
 // intact across unwinding regardless of detect_stack_use_after_return).
 TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
@@ -1338,7 +1345,7 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
   checkThrowingCopyDense([] { return HashMap<int, ThrowingMoveType, ConstantHash>(); }, 100000, false, 0);
   checkThrowingCopyDense([] { return SmallHashMap<int, ThrowingMoveType, 4>(); }, 64, false, 0);
 
-  // Flat large index throwing construction (home group + ConstantHash overflow using FreeFlatOverflow)
+  // Flat large index throwing construction (home group + ConstantHash overflow)
   const auto checkThrowingCopyFlat = [](auto makeMap, bool useList, int preCount) {
     using MapType = decltype(makeMap());
     std::vector<std::pair<int, Complex>> elems;
@@ -1401,7 +1408,7 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
   checkThrowingEqual([] { return HashMap<int, int, ConstantHash, ThrowingIntEqual>(); }, 100000);
   checkThrowingEqual([] { return FlatHashMap<int, int, ConstantHash, ThrowingIntEqual>(); }, 100000);
 
-  // 3. Throwing Hash mid-batch (non-HashesAhead dense batch with reserve, empty and with startCount > 0)
+  // 3. Throwing Hash mid-batch (non-HashesAhead dense batch with reserve, into an empty table or not)
   for (const int preCount : {0, 10}) {
     std::vector<std::pair<int, int>> elems;
     for (int i = 0; i < 100; ++i) {
@@ -1428,39 +1435,29 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
     EXPECT_TRUE(TestAccess::CountersMatch(*m));
   }
 
-  // 4. Random-access iterator with noexcept *, ++, !=, [] whose operator+ throws after insertBatchAheadSteadyRA
+  // 4. Random-access iterator whose operator+ throws when it caps the first or the second slice sampled in a long range
   const auto checkThrowingPlus = [](auto makeMap) {
     using MapType = decltype(makeMap());
     std::vector<std::pair<int, int>> elems;
-    for (int i = 0; i < 64; ++i) {
-      elems.emplace_back(i, i * 3);
+    for (int i = 0; i < 4096; ++i) {
+      elems.emplace_back(i / 2, i);
     }
-    for (const int preCount : {0, 10}) {
+    const ThrowingPlusRAIter first{elems.data()};
+    const ThrowingPlusRAIter last{elems.data() + elems.size()};
+    for (const int nbSlices : {0, 1}) {
       auto m = std::make_unique<MapType>(makeMap());
-      m->reserve(100000);
-      for (int p = 0; p < preCount; ++p) {
-        m->emplace(500 + p, 500 + p);
-      }
-      // insertEachAhead calls CapEnd (maxCount == max, so operator+ is not called there), runs insertBatchAheadSteadyRA
-      // for 48 elements (64 - 16), then calls ahead = first + 16 which throws on call 0.
-      ThrowingPlusRAIter::CallsBeforeThrow() = 0;
-      const ThrowingPlusRAIter first{elems.data()};
-      const ThrowingPlusRAIter last{elems.data() + elems.size()};
+      ThrowingPlusRAIter::CallsBeforeThrow() = nbSlices;
       EXPECT_THROW(m->insert(first, last), StepException);
       ThrowingPlusRAIter::CallsBeforeThrow() = -1;
-      EXPECT_EQ(m->size(), static_cast<std::size_t>(preCount + 48));
-      EXPECT_TRUE(m->contains(5));
-      for (int p = 0; p < preCount; ++p) {
-        ASSERT_EQ(m->at(500 + p), 500 + p);
+      EXPECT_EQ(m->empty(), nbSlices == 0);
+      CheckLookups(*m);
+      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
+      EXPECT_TRUE(TestAccess::CountersMatch(*m));
+      m->insert(first, last);
+      EXPECT_EQ(m->size(), elems.size() / 2U);
+      for (int i = 0; i < 2048; ++i) {
+        ASSERT_EQ(m->at(i), i * 2);
       }
-      for (int i = 0; i < 48; ++i) {
-        ASSERT_EQ(m->at(i), i * 3);
-      }
-      // Subsequent insertion must not overwrite position 0
-      EXPECT_TRUE(m->emplace(1000, 1000).second);
-      ASSERT_NE(m->find(0), m->end());
-      EXPECT_EQ(m->at(0), 0);
-      EXPECT_EQ(m->at(1000), 1000);
       CheckLookups(*m);
       EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
@@ -1468,6 +1465,47 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
   };
   checkThrowingPlus([] { return HashMap<int, int>(); });
   checkThrowingPlus([] { return FlatHashMap<int, int>(); });
+
+  // 5. The same iterator into a large index, where the key 16 positions ahead of each element is hashed before it is
+  // inserted: the operator+ of the 49th call follows the loop, in which 16 of the 64 elements are not inserted yet
+  const auto checkThrowingAhead = [](auto makeMap) {
+    using MapType = decltype(makeMap());
+    std::vector<std::pair<int, int>> elems;
+    for (int i = 0; i < 64; ++i) {
+      elems.emplace_back(i, i * 3);
+    }
+    for (const int preCount : {0, 10}) {
+      for (const int nbInserted : {0, 1, 47, 48}) {
+        auto m = std::make_unique<MapType>(makeMap());
+        m->reserve(100000);
+        for (int p = 0; p < preCount; ++p) {
+          m->emplace(500 + p, 500 + p);
+        }
+        ThrowingPlusRAIter::CallsBeforeThrow() = nbInserted;
+        const ThrowingPlusRAIter first{elems.data()};
+        const ThrowingPlusRAIter last{elems.data() + elems.size()};
+        EXPECT_THROW(m->insert(first, last), StepException);
+        ThrowingPlusRAIter::CallsBeforeThrow() = -1;
+        EXPECT_EQ(m->size(), static_cast<std::size_t>(preCount + nbInserted));
+        for (int p = 0; p < preCount; ++p) {
+          ASSERT_EQ(m->at(500 + p), 500 + p);
+        }
+        for (int i = 0; i < 64; ++i) {
+          ASSERT_EQ(m->contains(i), i < nbInserted);
+        }
+        // the next insertions do not overwrite the elements of the batch
+        m->insert(first, last);
+        for (int i = 0; i < 64; ++i) {
+          ASSERT_EQ(m->at(i), i * 3);
+        }
+        CheckLookups(*m);
+        EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
+        EXPECT_TRUE(TestAccess::CountersMatch(*m));
+      }
+    }
+  };
+  checkThrowingAhead([] { return HashMap<int, int>(); });
+  checkThrowingAhead([] { return FlatHashMap<int, int>(); });
 
   EXPECT_EQ(ThrowingMoveType::NbLive(), 0);
 }

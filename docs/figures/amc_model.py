@@ -6,12 +6,12 @@ Python model of the index and of the storage bookkeeping of amc::HashTable
 It models what decides WHERE things go and what the lookups read:
   - hash mixing with the salt (MixHash, SpreadSalt, NextSalt, MulFold), FingerprintOf, counter classes
   - the group headers: 12 fingerprints + 8 saturating 4 bits overflow counters
-  - FreeIndexPos / CommitIndexPos / uncommitIndexPos / findInIndex + findPastHome / DenseIndexPosOf
+  - FreeLane / CommitByte / uncommitByte / findInIndex + findPastHome / DenseByteOf
   - sizing: MaxSizeOfGroups, GroupCountFor, GrowthGroupCountFor, NextCapacity
   - dense storage: positions, occupancy bytes, free list of holes, _end, heap().first, growth, range erase, clear,
     compact (shrink_to_fit), reserve, rehash, max_load_factor
-  - flat storage: slots in the index, preferred blocks, rehashFlat (with its fast path when the index doubles or
-    quadruples), erase by iterator (the key hashed to know whether the element is in its home group), range erase, clear
+  - flat storage: slots in the index, preferred blocks, rehashFlat (the elements at home keep their lanes when the
+    index grows), erase by iterator (the key hashed to know whether the element is in its home group), range erase, clear
 
 It does not model: element construction/destruction, exceptions, allocators, ASan annotations, SmallHashMap inline state.
 """
@@ -27,6 +27,7 @@ LOAD_UNIT = 65536
 DEFAULT_MAX_LOAD = int(0.75 * LOAD_UNIT)          # 49152
 MIN_MAX_LOAD_F, MAX_MAX_LOAD_F = 0.0625, 0.875
 MAX_QUADRUPLED_GROUPS = 16
+PREFETCH_MIN_GROUPS = 4096
 CLEAR_BY_ELEMENT_GROUPS = 16
 NONE32 = (1 << 32) - 1                            # kNone for a 32 bits size type
 MAX_POSITIONS32 = NONE32 - 1
@@ -174,7 +175,7 @@ class Index:
     def counter(self, g, fp):
         return self.ctr[g * 8 + (fp & 7)]
 
-    # TableBase::FreeIndexPos
+    # TableBase::FreeLane
     def free_index_pos(self, h, block_lanes=LANES):
         g = h & self.mask
         empt = self.empties(g)
@@ -193,7 +194,7 @@ class Index:
             if empt:
                 return g * POS_STRIDE + empt[0]
 
-    # TableBase::CommitIndexPos
+    # TableBase::CommitByte
     def commit(self, index_pos, h):
         fp = fingerprint_of(h, self.flat)
         g = index_pos // POS_STRIDE
@@ -207,7 +208,7 @@ class Index:
             x = next_group(x, nb_probed, self.mask)
             nb_probed += 1
 
-    # HashTable::uncommitIndexPos ; returns the number of decrements lost by saturated counters
+    # HashTable::uncommitByte ; returns the number of decrements lost by saturated counters
     def uncommit(self, index_pos, h):
         g = index_pos // POS_STRIDE
         i = g * LANES + index_pos % POS_STRIDE
@@ -347,7 +348,7 @@ class DenseTable:
     def _build_index(self, nb_groups):
         idx = Index(nb_groups)
         pos_of = [0] * (nb_groups * LANES)
-        for pos in range(self.end):                       # indexAllElements
+        for pos in range(self.end):                       # buildIndex
             if self.alive[pos] != 0:
                 h = self.hash_fn(self.slots[pos])
                 ip = idx.free_index_pos(h)
@@ -384,7 +385,7 @@ class DenseTable:
             self._grow_storage(next_capacity(0))
         self._install_index(built)
 
-    def _grow(self):                                     # grow() -> growDense()
+    def _grow(self):                                     # grow() -> growDenseTo()
         storage_full = self.free_head == NONE32 and self.end == self.cap
         if self.size < self.max_size:
             self._grow_storage(next_capacity(self.cap))
@@ -413,7 +414,7 @@ class DenseTable:
         return pos, True
 
     # ---- erasure
-    def _index_pos_of(self, pos, h):                     # TableSizing::DenseIndexPosOf
+    def _index_pos_of(self, pos, h):                     # TableSizing::DenseByteOf
         fp = fingerprint_of(h)
         g = h & self.idx.mask
         guard = 0
@@ -423,7 +424,7 @@ class DenseTable:
                     return g * POS_STRIDE + lane
             guard += 1
             g = next_group(g, guard, self.idx.mask)
-            assert guard <= self.idx.n, "DenseIndexPosOf would not terminate"
+            assert guard <= self.idx.n, "DenseByteOf would not terminate"
 
     def _uncommit(self, ip, h):
         lost = self.idx.uncommit(ip, h)
@@ -728,48 +729,26 @@ class FlatTable:
         idx = Index(nb_groups, flat=True)
         slots = [None] * (nb_groups * LANES)
         bl = self.block_lanes
-        nb_blocks = LANES // bl
         if had:
             old_count = old_idx.mask + 1
             if nb_groups == old_count:
                 self.stats['same_size_rebuilds'] += 1
-            if nb_groups in (2 * old_count, 4 * old_count):
-                ratio = nb_groups // old_count
-                for g in range(old_count):
-                    full = old_idx.fulls(g)
-                    if not full:
-                        continue
-                    empties = [idx.empties(g + k * old_count) for k in range(ratio)]
-                    for lane in full:
-                        key = old_slots[g * LANES + lane]
-                        h = self.hash_fn(key)
-                        k = (h // old_count) % ratio
-                        if (h & old_idx.mask) == g and empties[k]:
-                            lanes = empties[k]
-                            if nb_blocks > 1:
-                                b = block_of(h, nb_blocks) * bl
-                                pref = [l for l in lanes if b <= l < b + bl]
-                                lanes = pref if pref else lanes
-                            l2 = lanes[0]
-                            empties[k] = [l for l in empties[k] if l != l2]
-                            new_g = g + k * old_count
-                            idx.fp[new_g * LANES + l2] = fingerprint_of(h, True)
-                            slots[new_g * LANES + l2] = key
-                            self.stats['fast_moves'] += 1
-                        else:
-                            ip = idx.free_index_pos(h, bl)
-                            slots[(ip // POS_STRIDE) * LANES + ip % POS_STRIDE] = key
-                            idx.commit(ip, h)
-                            empties = [idx.empties(g + k2 * old_count) for k2 in range(ratio)]
-                            self.stats['slow_moves'] += 1
-            else:
-                for g in range(old_count):
-                    for lane in old_idx.fulls(g):
-                        key = old_slots[g * LANES + lane]
-                        h = self.hash_fn(key)
+            # in an index which grows, an element at home keeps its lane, unless one from another group took it
+            keeps_lanes = old_count < nb_groups <= PREFETCH_MIN_GROUPS
+            for g in range(old_count):
+                for lane in old_idx.fulls(g):
+                    key = old_slots[g * LANES + lane]
+                    h = self.hash_fn(key)
+                    new_g = h & idx.mask
+                    if keeps_lanes and (new_g & old_idx.mask) == g and idx.fp[new_g * LANES + lane] == 0:
+                        idx.fp[new_g * LANES + lane] = fingerprint_of(h, True)
+                        slots[new_g * LANES + lane] = key
+                        self.stats['fast_moves'] += 1
+                    else:
                         ip = idx.free_index_pos(h, bl)
                         slots[(ip // POS_STRIDE) * LANES + ip % POS_STRIDE] = key
                         idx.commit(ip, h)
+                        self.stats['slow_moves'] += 1
             self.stats['moved'] += self.size
         self.idx, self.slots = idx, slots
         self.max_size = max_size_of_groups(nb_groups, self.max_load)

@@ -1811,6 +1811,16 @@ void ExpectPolymorphicAllocatorNodes() {
     EXPECT_TRUE(s.insert(std::move(other)).inserted);
     EXPECT_EQ(s.size(), static_cast<SizeType>(nbElems - 1));
   }
+
+  // The resource has room for the storage of the set, not for the copy of its element, although T moves without
+  // exception: the element stays in the set.
+  alignas(std::max_align_t) std::byte buffer[1024];
+  std::pmr::monotonic_buffer_resource small(buffer, sizeof(buffer), std::pmr::null_memory_resource());
+  SetType s{Alloc(&small)};
+  s.emplace(sizeof(buffer), 'a');
+  EXPECT_THROW(static_cast<void>(s.extract(s.begin())), std::bad_alloc);
+  ASSERT_EQ(s.size(), 1U);
+  EXPECT_EQ(*s.begin(), std::pmr::string(sizeof(buffer), 'a'));
 }
 
 TEST(SetTest, PolymorphicAllocatorNodes) {
