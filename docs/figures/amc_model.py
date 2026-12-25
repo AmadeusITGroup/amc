@@ -18,7 +18,7 @@ It does not model: element construction/destruction, exceptions, allocators, ASa
 import random
 
 M64 = (1 << 64) - 1
-K_MIX = 0x9E3779B97F4A7C15
+K_MIX = 0xAC8D8EA231B865C7
 K_SPREAD = 0x9DDFEA08EB382D69
 LANES = 12
 POS_STRIDE = 16

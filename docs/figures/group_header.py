@@ -2,7 +2,7 @@ from figlib import *
 
 fig, ax = new_fig(170, 66)
 x0, cw, y0, ch = 13, 9.0, 45, 10
-fps = ['91', '4A', '3C', 'D7', 'CC', '86', '63', 'BE', '6C', 'A8', '9A', '77']
+fps = ['3D', 'EE', 'AD', '54', '7E', '2A', 'D7', '67', '10', 'BC', 'E6', 'AA']
 for i in range(16):
     text(ax, x0 + i * cw + cw / 2, y0 + ch + 2.2, str(i), fs=6, color=GRAY, ha='center', mono=True)
 text(ax, x0 - 1.5, y0 + ch + 2.2, 'byte', fs=6, color=GRAY, ha='right')
@@ -22,7 +22,7 @@ text(ax, x0, y0 - 7.0, '12 fingerprints: one byte per slot, 0 = empty slot', fs=
 text(ax, x0 + 16 * cw, y0 - 7.0, '8 overflow counters: 4 bits per class, saturate at 15', fs=6.8, color=AMBER, bold=True, ha='right')
 
 ym = 14.5
-text(ax, x0, ym + 9.8, 'matchTopByte(0x6C)', fs=7.2, bold=True, mono=True)
+text(ax, x0, ym + 9.8, 'matchTopByte(0x10)', fs=7.2, bold=True, mono=True)
 text(ax, x0 + 36, ym + 9.8, 'one 16-byte load, one SIMD compare', fs=6.2)
 bits = ['0'] * 16
 bits[8] = '1'

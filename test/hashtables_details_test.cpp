@@ -339,6 +339,113 @@ TEST(HashTableDetailsTest, MixHash) {
   EXPECT_EQ((hash_details::MixHash<VoidAvalanchingHash, false>(std::uint32_t{0x12345}, salt7)), spread);
 }
 
+namespace {
+/// Places the keys keyOf(0..nb - 1), 9 per group (the default maximum load), in 2^log2Groups groups, and checks what
+/// slows their lookups down, mean of a few salts: the keys which find the 12 lanes of their home group full, and the
+/// pairs of keys of the same home group and fingerprint. Both add up to 5 per 100 random keys.
+template <class KeyOf>
+void ExpectWellSpread(KeyOf keyOf, unsigned int log2Groups) {
+  constexpr std::uint16_t kSalts[] = {1, 0x3A7D, 0x9746, 0xE51B};
+  const std::uint64_t nbGroups = std::uint64_t{1} << log2Groups;
+  const std::uint64_t nb = 9U * nbGroups;
+  std::uint64_t nbSlow = 0;
+  for (const std::uint16_t salt : kSalts) {
+    const std::uint64_t spread = hash_details::SpreadSalt(salt);
+    std::vector<std::uint8_t> nbInGroup(static_cast<std::size_t>(nbGroups));
+    std::vector<std::uint16_t> nbOfFingerprint(static_cast<std::size_t>(nbGroups * 256U));
+    for (std::uint64_t i = 0; i < nb; ++i) {
+      const std::uint64_t h = hash_details::MixHash<MixedIdentityHash, true>(keyOf(i), spread);
+      const std::uint64_t home = h & (nbGroups - 1U);
+      std::uint8_t& nbKeys = nbInGroup[static_cast<std::size_t>(home)];
+      if (nbKeys == hash_details::kGroupLanes) {
+        ++nbSlow;
+      } else {
+        ++nbKeys;
+      }
+      nbSlow += nbOfFingerprint[static_cast<std::size_t>(home * 256U + (h >> 56U))]++;
+    }
+  }
+  EXPECT_LE(100.0 * static_cast<double>(nbSlow) / static_cast<double>(nb * std::size(kSalts)), 12.0)
+      << nb << " keys, 2^" << log2Groups << " groups";
+}
+}  // namespace
+
+// Regular keys must not pile up in a part of the groups, nor share their fingerprints: with the usual multiplier
+// 0x9E3779B97F4A7C15, 37 % of the keys i << 32 were away from home in 16 384 groups.
+TEST(HashTableDetailsTest, MixHashSpreadsMultiplesOfPowersOfTwo) {
+  for (unsigned int log2Groups = 2; log2Groups <= 12U; log2Groups += 2U) {
+    for (unsigned int shift = 0; shift + log2Groups <= 60U; ++shift) {
+      SCOPED_TRACE(::testing::Message() << "keys i << " << shift);
+      ExpectWellSpread([shift](std::uint64_t i) { return i << shift; }, log2Groups);
+    }
+  }
+}
+
+// Two fields packed in a key: Snowflake identifiers (milliseconds << 22 | worker << 12), 4 KiB pages of 2 MiB regions,
+// fields of 8, 10, 16 and 32 bits
+TEST(HashTableDetailsTest, MixHashSpreadsPackedFields) {
+  constexpr unsigned int kShifts[][2] = {{22U, 12U}, {21U, 12U}, {32U, 16U}, {32U, 0U}, {16U, 0U},
+                                         {10U, 0U},  {20U, 10U}, {24U, 16U}, {16U, 8U}};
+  for (const auto& shifts : kShifts) {
+    for (const std::uint64_t nbLow : {2U, 3U, 5U, 8U, 10U, 16U, 30U, 64U, 100U, 256U, 500U}) {
+      if ((nbLow - 1U) >> (shifts[0] - shifts[1]) != 0) {
+        continue;
+      }
+      SCOPED_TRACE(::testing::Message() << "keys a << " << shifts[0] << " | b << " << shifts[1] << ", b < " << nbLow);
+      for (unsigned int log2Groups = 1; log2Groups <= 12U; ++log2Groups) {
+        ExpectWellSpread(
+            [&shifts, nbLow](std::uint64_t i) { return (i / nbLow) << shifts[0] | (i % nbLow) << shifts[1]; },
+            log2Groups);
+      }
+    }
+  }
+}
+
+// A few low values below any other field, in small tables: a multiplier close to 2^64 * p / (2^10 + 3) gave the same
+// group and the same fingerprint to a third of the keys a << 10 | b
+TEST(HashTableDetailsTest, MixHashSpreadsSmallLowFields) {
+  for (unsigned int shift = 4; shift <= 40U; ++shift) {
+    for (const std::uint64_t nbLow : {2U, 3U, 5U, 8U, 10U, 16U}) {
+      SCOPED_TRACE(::testing::Message() << "keys a << " << shift << " | b, b < " << nbLow);
+      for (unsigned int log2Groups = 1; log2Groups <= 4U; ++log2Groups) {
+        ExpectWellSpread([shift, nbLow](std::uint64_t i) { return (i / nbLow) << shift | (i % nbLow); }, log2Groups);
+      }
+    }
+  }
+}
+
+// Signed integers around 0, as std::hash<int> gives them
+TEST(HashTableDetailsTest, MixHashSpreadsKeysAroundZero) {
+  for (unsigned int log2Groups = 1; log2Groups <= 13U; ++log2Groups) {
+    const std::uint64_t half = (9U * (std::uint64_t{1} << log2Groups)) / 2U;
+    for (const std::uint64_t step : {1U, 2U, 10U, 100U}) {
+      SCOPED_TRACE(::testing::Message() << "steps of " << step);
+      ExpectWellSpread([half, step](std::uint64_t i) { return (i - half) * step; }, log2Groups);
+    }
+  }
+}
+
+// Consecutive integers, addresses of nodes, and numbers written with 8 digits ("00000123" read as an integer)
+TEST(HashTableDetailsTest, MixHashSpreadsUsualKeys) {
+  for (unsigned int log2Groups = 1; log2Groups <= 13U; ++log2Groups) {
+    for (const std::uint64_t step : {1U, 10U, 16U, 24U, 32U, 40U, 48U, 64U, 96U, 128U, 1000U}) {
+      SCOPED_TRACE(::testing::Message() << "steps of " << step);
+      ExpectWellSpread([step](std::uint64_t i) { return 0x7F3A40000010U + i * step; }, log2Groups);
+    }
+    SCOPED_TRACE("text numbers");
+    ExpectWellSpread(
+        [](std::uint64_t i) {
+          std::uint64_t key = 0;
+          for (unsigned int shift = 64U; shift != 0; i /= 10U) {
+            shift -= 8U;
+            key |= (std::uint64_t{'0'} + (i % 10U)) << shift;
+          }
+          return key;
+        },
+        log2Groups);
+  }
+}
+
 TEST(HashTableTest, Sizes) {
   // with the invalidation checks, the size reserved by the user (see HashTable::movesForChecks), padded to the
   // alignment of the tables
