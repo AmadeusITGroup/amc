@@ -175,7 +175,9 @@ template <class Hash>
 struct IsAvalanching<Hash, std::void_t<typename Hash::is_avalanching>>
     : AvalanchingValue<typename Hash::is_avalanching> {};
 
-inline constexpr std::uint64_t kMixMultiplier = 0x9E3779B97F4A7C15ULL;
+/// Chosen by a search on regular keys: multiples of powers of two, packed fields, small multiples. The usual
+/// 0x9E3779B97F4A7C15 piles up keys such as 'id << 32' in a part of the groups (see docs/hashtables.md).
+inline constexpr std::uint64_t kMixMultiplier = 0xAC8D8EA231B865C7ULL;
 inline constexpr std::uint64_t kSpreadMultiplier = 0x9DDFEA08EB382D69ULL;
 
 /// Tests only: bypasses salting and mixing so tests can control home groups and fingerprints directly.

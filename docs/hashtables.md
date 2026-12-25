@@ -21,7 +21,7 @@ All the tables share one implementation, `amc::HashTable` (`<amc/hashtable.hpp>`
 
 The index is an array of groups of 12 slots. A key probes them from its home group (the low bits of its hash) at triangular offsets: the next group, then 2 groups further, then 3, which visits every group of the power-of-two index once. A slot holds 8 bits of the hash, the fingerprint of its key, or 0 when empty (a byte of 0 becomes 8, and in the flat storage a byte of 1, the one of the end sentinel, becomes 9: both keep their class, see below), and the 16 bytes header of a group are compared at once: SSE2, NEON, or 64 bits integers.
 
-![The 16 bytes of a group header: 12 fingerprints of one byte, 0 for an empty slot, then 8 overflow counters of 4 bits, one per class of fingerprints. matchTopByte(0x6C) compares the 16 bytes at once and gives the mask of the matching lanes](hashmap_group_header.svg)
+![The 16 bytes of a group header: 12 fingerprints of one byte, 0 for an empty slot, then 8 overflow counters of 4 bits, one per class of fingerprints. matchTopByte(0x10) compares the 16 bytes at once and gives the mask of the matching lanes](hashmap_group_header.svg)
 
 Each group also has 8 overflow counters of 4 bits, one per class of fingerprints (their 3 low bits), which count the keys of this class whose probe sequence passed over the group. A lookup stops at the first group of its sequence whose counter of its class is 0, so that a miss usually reads only the home group.
 
@@ -48,7 +48,15 @@ Beyond 7/8 the counters saturate under churn: at 93 % load, a decrement is lost 
 
 ## Hash function and salt
 
-The results of the hash function are xored with the salt of the table spread over 64 bits, then mixed with a 128 bits multiplication: `std::hash` of integers, the identity in libstdc++ and libc++, works even for keys which are multiples of 4096, and any hash function works, even a constant one, just more slowly.
+The results of the hash function are xored with the salt of the table spread over 64 bits, then mixed with a 128 bits multiplication: `std::hash` of integers, the identity in libstdc++ and libc++, works even for keys which are multiples of a power of two (pointers, `id << 32`), and any hash function works, even a constant one, just more slowly.
+
+**The multiplier**, `0xAC8D8EA231B865C7`, was chosen by a search. The home groups of the keys `i << k` follow the multiples of a fraction read in the bits of the multiplier, at a place which depends on `k` and on the number of groups: when it is close to a fraction of small denominator, the keys pile up in a part of the groups. Two keys also share their fingerprint, and often their group, when their difference times `multiplier / 2^64` is close to an integer. With the usual golden ratio, `0x9E3779B97F4A7C15`, 37 % of the keys `id << 32` were outside of their home group in a table of 147 456 elements, against 3 % of random keys. With this one, the keys `i << k` never exceed 4.3 % (mean of the salts), for every `k` and up to 65 536 groups. The search set the bits of the multiplier from the highest ones, and scored at each step the keys which they decide: all the pairs of fields `a << s | b << t` in small tables, the usual ones (`ms << 22 | worker << 12`, pages, fields of 8 to 32 bits) in larger ones, consecutive integers, integers around 0, addresses and multiples. Compared with the golden ratio (GCC 16 and Clang 23 on Zen 5):
+
+- the lookups and insertions of `id << 32` take 40 to 82 % fewer cycles at 140 000 elements;
+- the ones of consecutive integers take 3 to 8 % fewer on average between 12 and 26 000 elements, the ones of random keys and of addresses 16, 48 or 64 bytes apart the same time, within 2 %;
+- some regular keys lose at some sizes, mostly on misses (GCC 13 and Clang 23): the ones of `ms << 22 | worker << 12` with 100 or 128 workers take 1.4 to 3.9 times as many cycles from 576 to 1 152 elements, the ones of multiples of 12, 20 or 24 up to twice as many from 26 to 36 elements, the ones of addresses 16 to 64 bytes apart up to 63 % more at some sizes between 400 and 2 300 elements.
+
+Any multiplier has such weak spots. In a model of the lookups, over 1 626 families of keys which the search did not use (pairs `a * 1000 + b`, dates, coordinates, edges of graphs, floating point numbers...), 0.1 % of the cases take at least twice the time of the golden ratio, and 0.5 % at most half of it. Over 100 000 tables of structured keys drawn at random, 0.5 % of the measures exceed twice the time of random keys, against 1.5 % with the golden ratio. When the keys of a program fall on such a spot, a hash function which mixes them itself and declares `is_avalanching` avoids it, at the price of its mixing on every lookup.
 
 **Avalanching hash functions**: in the dense storage (`HashMap`, `HashSet`, `SmallHashMap`, `SmallHashSet`), a hash function declaring an `is_avalanching` member type (`void` or a true boolean constant, the convention of `ankerl::unordered_dense` and Boost.Unordered) is not salted nor mixed again (32-bit results are spread to 64 bits on 32-bit platforms). Its 64-bit results are only rotated right by 24 bits, so that the home group comes from bits 24 to 43 and the fingerprint from bits 16 to 23, disjoint from both low-bit sharding (`h % P` up to 65 536 partitions, or merging partitions grouped by low bits) and high-bit tables (up to 10 million elements). Dense tables iterate in allocation order (never in home-group order), and a `FlatHashMap` feeding them is salted. In `FlatHashMap` and `FlatHashSet`, 64-bit `is_avalanching` results are still salted, but more cheaply: they are multiplied by an odd number drawn from the salt of the table, and the product is rotated by 32 bits (the home group comes from its high half, the fingerprint from bits 24 to 31): one 64-bit multiplication instead of the 128-bit one.
 
@@ -71,7 +79,7 @@ The results of the hash function are xored with the salt of the table spread ove
 
 An erasure leaves a hole, which the next insertions fill, the last one left first; erasing the last used position moves the end back instead:
 
-![A HashMap after two erasures: erase(22) clears a fingerprint and leaves a hole at position 4, which starts the list of the holes; erase(47), found one group past its home, decrements the counter of its class in its home group, and as it held the last used position, the end moves back; the next insertion fills the hole](hashmap_erasures.svg)
+![A HashMap after two erasures: erase(17) clears a fingerprint and leaves a hole at position 4, which starts the list of the holes; erase(92), found one group past its home, decrements the counter of its class in its home group, and as it held the last used position, the end moves back; the next insertion fills the hole](hashmap_erasures.svg)
 
 ## Flat storage
 
