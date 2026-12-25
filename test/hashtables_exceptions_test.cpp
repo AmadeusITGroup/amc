@@ -72,6 +72,13 @@ TEST(HashTableTest, ThrowingHash) {
     };
     checkEraseRange(dense);
     checkEraseRange(m);
+    // the flat storage does not hash the elements of an index of a single group
+    FlatHashMap<int, int, ThrowingHash> single{{1, 1}, {2, 2}, {3, 3}};
+    ASSERT_EQ(single.bucket_count(), 12U);
+    ThrowingHash::ThrowingKey() = std::next(single.cbegin())->first;
+    EXPECT_NO_THROW(single.erase(std::next(single.cbegin()), single.cend()));
+    ThrowingHash::ThrowingKey() = -1;
+    EXPECT_EQ(single.size(), 1U);
   }
   // erase_if whose hash throws mid-way erases the elements before the throwing key and keeps it and the next ones
   {

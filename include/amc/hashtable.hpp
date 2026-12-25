@@ -4097,6 +4097,9 @@ class AMC_EMPTY_BASES HashTable
 
     Group* const pGroups = _pGroups;
     SlotT* const pSlots = heap().pSlots;
+    // not eraseSlot (5 to 30 % slower): it reads the members again after each write to a fingerprint
+    const std::size_t mask = heap().mask;
+    const std::uint64_t spread = spreadSalt();
     const std::size_t endGroup = laneLast != 0U ? gLast + 1U : gLast;
     for (std::size_t g = gFirst; g < endGroup; ++g) {
       LaneMask full = pGroups[g].matchFull();
@@ -4108,7 +4111,18 @@ class AMC_EMPTY_BASES HashTable
       }
       for (; full != 0; full &= full - 1U) {
         const unsigned int lane = hash_details::FirstLane(full);
-        eraseSlot(pSlots + g * kLanes + lane, pGroups[g].bytes + lane);
+        SlotT& slot = pSlots[g * kLanes + lane];
+        const std::uint64_t h = mask == 0 ? std::uint64_t{0} : hashWith(KeyOf(slot), spread);
+        assert((mask == 0 || pGroups[g].bytes[lane] == FingerprintOf(h)) && "did the hash of the key change?");
+        // the index first, as eraseWith for the elements with a destructor
+        if (mask == 0 || (static_cast<std::size_t>(h) & mask) == g) {
+          pGroups[g].bytes[lane] = 0;
+        } else {
+          uncommitByte(pGroups[g].bytes + lane, h);
+        }
+        destroyElement(slot);
+        --_size;
+        AMC_ASAN_ANNOTATE(poisonSlot(slot));
       }
     }
     return last.toMutable();
@@ -4149,7 +4163,7 @@ class AMC_EMPTY_BASES HashTable
     hash_details::LookAheadRing<SizeType> ring;
     SizeType freeHead = this->_freeHead;
     SizeType size = _size;
-    const auto eraseOne = [&](SizeType pos, std::uint64_t h) noexcept {
+    const auto eraseOne = [&](SizeType pos, std::uint64_t h) AMC_HASHTABLE_CLANG_INLINE_LAMBDA noexcept {
       freeInRange(pElems, pAlive, pos, freeHead, size);
       uncommitByte(denseByteOf(pos, h), h);
       return true;
@@ -4760,6 +4774,7 @@ void swap(HashTable<Key, T, Hash, KeyEqual, Alloc, SizeType, N, Flat>& lhs,
 #undef AMC_HASHTABLE_NOINLINE
 #undef AMC_HASHTABLE_PREFETCH_INLINE
 #undef AMC_HASHTABLE_CLANG_INLINE
+#undef AMC_HASHTABLE_CLANG_INLINE_LAMBDA
 #undef AMC_HASHTABLE_PURE
 #undef AMC_HASHTABLE_LINK_OF
 #undef AMC_HASHTABLE_SET_LINK
