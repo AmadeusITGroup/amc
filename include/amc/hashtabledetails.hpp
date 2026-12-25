@@ -84,8 +84,10 @@
 // under Clang, while GCC already inlines it without forcing (which would bloat dense erase(it)).
 #if defined(__clang__)
 #define AMC_HASHTABLE_CLANG_INLINE AMC_HASHTABLE_INLINE
+#define AMC_HASHTABLE_CLANG_INLINE_LAMBDA AMC_HASHTABLE_INLINE_LAMBDA
 #else
 #define AMC_HASHTABLE_CLANG_INLINE inline
+#define AMC_HASHTABLE_CLANG_INLINE_LAMBDA
 #endif
 
 // Allows eliminating SkipHoles calls when erase(it)'s returned iterator is discarded.

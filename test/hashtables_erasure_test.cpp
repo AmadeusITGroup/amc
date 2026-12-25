@@ -916,10 +916,12 @@ TEST(HashTableTest, EraseRangeLargeIndexAndFlatBoundaries) {
   EXPECT_EQ(flat.size(), 14U);
   CheckLookups(flat);
   EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(flat));
-  // suffix starting in group 1, after other elements of the group
+  // suffix starting in group 1, after other elements of the group: the 3 elements of group 2 leave the overflow
+  // counters of their home group
   EXPECT_TRUE(flat.erase(std::next(flat.cbegin(), 8), flat.cend()) == flat.end());
   EXPECT_EQ(flat.size(), 8U);
   CheckLookups(flat);
+  EXPECT_TRUE(hash_details::TestAccess::CountersMatch(flat));
   EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(flat));
   // suffix starting at lane 0 of group 3, after the elements of group 1
   flat.emplace((std::uint64_t{3} << 56U) | 3U, 102);
