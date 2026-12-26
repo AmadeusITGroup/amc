@@ -336,7 +336,9 @@ TEST(HashTableDetailsTest, MixHash) {
   const std::uint64_t spread = hash_details::MixHash<IdentityHash, true>(std::uint32_t{0x12345}, 0);
   EXPECT_EQ(spread, std::uint64_t{0x12345} * hash_details::kSpreadMultiplier);
   EXPECT_EQ((spread ^ hash_details::MixHash<IdentityHash, true>(std::uint32_t{0xABC12345}, 0)) & 0xFFFFFU, 0U);
-  EXPECT_EQ((hash_details::MixHash<VoidAvalanchingHash, false>(std::uint32_t{0x12345}, salt7)), spread);
+  // while the home group of an 'is_avalanching' hash of 32 bits depends on all its bits
+  EXPECT_EQ((hash_details::MixHash<VoidAvalanchingHash, false>(std::uint32_t{0x12345}, salt7)),
+            (spread >> 32U) | (spread << 32U));
 }
 
 namespace {
