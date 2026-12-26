@@ -163,6 +163,15 @@ inline std::uint64_t MulFold(std::uint64_t a, std::uint64_t b) noexcept {
 #endif
 }
 
+/// Exchanges the halves of 'p'. With the shifts, Clang computes the product of a constant twice, once per half.
+inline std::uint64_t SwapHalves(std::uint64_t p) noexcept {
+#ifdef __clang__
+  return __builtin_rotateright64(p, 32U);
+#else
+  return (p >> 32U) | (p << 32U);
+#endif
+}
+
 /// Evaluates Hash::is_avalanching: uses T::value if present, otherwise true (e.g. 'using is_avalanching = void;').
 template <class T, class = void>
 struct AvalanchingValue : std::true_type {};
@@ -197,23 +206,22 @@ inline constexpr bool kSaltsHash =
 ///   (no clustering when inserting from a flat table's iteration order) without the 128-bit multiplication of the
 ///   other salted hashes;
 /// - other salted: MulFold(h ^ spreadSalt, kMixMultiplier) for full 128-bit mixing of non-avalanching hashes;
-/// - dense + is_avalanching: rotates right by 24 bits (or spreads on 32-bit) to decouple from low-bit sharding and
-///   high-bit tables without paying a full mix;
-/// - HashUsedAsIs: unchanged.
+/// - dense + is_avalanching: rotates right by 24 bits (32-bit results: multiplies, then swaps the halves of the
+///   product) to decouple from low-bit sharding and high-bit tables without paying a full mix;
+/// - HashUsedAsIs: unchanged (32-bit results: spread to the fingerprint, their low bits still give the home group).
 template <class Hash, bool kFlat = true, class Result>
 inline std::uint64_t MixHash(Result h, [[maybe_unused]] std::uint64_t spreadSalt) noexcept {
   if constexpr (kSaltsHash<Hash, kFlat>) {
     if constexpr (kFlat && IsAvalanching<Hash>::value && sizeof(Result) >= sizeof(std::uint64_t)) {
-      const std::uint64_t p = static_cast<std::uint64_t>(h) * ((spreadSalt << 1U) + kMixMultiplier);
-      return (p >> 32U) | (p << 32U);
+      return SwapHalves(static_cast<std::uint64_t>(h) * ((spreadSalt << 1U) + kMixMultiplier));
     } else {
       return MulFold(static_cast<std::uint64_t>(h) ^ spreadSalt, kMixMultiplier);
     }
   } else {
-    if constexpr (sizeof(Result) < sizeof(std::uint64_t)) {
-      return static_cast<std::uint64_t>(h) * kSpreadMultiplier;
-    } else if constexpr (std::is_base_of<HashUsedAsIs, Hash>::value) {
-      return static_cast<std::uint64_t>(h);
+    if constexpr (std::is_base_of<HashUsedAsIs, Hash>::value) {
+      return static_cast<std::uint64_t>(h) * (sizeof(Result) < sizeof(std::uint64_t) ? kSpreadMultiplier : 1U);
+    } else if constexpr (sizeof(Result) < sizeof(std::uint64_t)) {
+      return SwapHalves(static_cast<std::uint64_t>(h) * kSpreadMultiplier);
     } else {
       const auto v = static_cast<std::uint64_t>(h);
       return (v >> 24U) | (v << 40U);

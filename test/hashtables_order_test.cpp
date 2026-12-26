@@ -292,6 +292,13 @@ struct SplitMixAvalanchingHash {
   }
 };
 
+struct SplitMixAvalanchingHash32 {
+  using is_avalanching = void;
+  std::uint32_t operator()(std::uint64_t k) const noexcept {
+    return static_cast<std::uint32_t>(SplitMixAvalanchingHash()(k) >> 32U);
+  }
+};
+
 /// The checks of Salts for the tables of type MapType.
 template <class MapType>
 void CheckSalts() {
@@ -666,6 +673,17 @@ TEST(HashTableTest, InsertionInTheIterationOrderOfALargerTable) {
       highGrouped.emplace(k, k);
     }
     EXPECT_LT(hash_details::TestAccess::MeanGroupsProbed(highGrouped), 1.5);
+  }
+  // same with results of 32 bits, sharded by their low or by their high bits
+  SplitMixAvalanchingHash32 avalHash32;
+  for (const std::uint32_t mask : {0x3U, 0xFU, 0x3FU, 0xF0000000U}) {
+    HashMap<std::uint64_t, std::uint64_t, SplitMixAvalanchingHash32> shard;
+    for (std::uint64_t i = 0; shard.size() < 20000; ++i) {
+      if ((avalHash32(i) & mask) == 0) {
+        shard.emplace(i, i);
+      }
+    }
+    EXPECT_LT(hash_details::TestAccess::MeanGroupsProbed(shard), 1.5) << std::hex << mask;
   }
 }
 
