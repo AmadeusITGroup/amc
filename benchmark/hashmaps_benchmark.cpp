@@ -541,8 +541,9 @@ void SmallMaps(benchmark::State& state) {
 /// The sizes of the maps of MergeIntoEmpty, MergeHalfPresent, Equal and EraseRange: 6 elements per group of the index
 /// of the amc maps (half of their maximum load), with 2^13 to 2^17 groups. They hash keys ahead of their accesses to
 /// the index from kSearchLookAheadMinGroups (2^14) groups in operator== of an amc::FlatHashMap, in erase(first, last)
-/// of an amc::HashMap and in merge into an amc::FlatHashMap, from kMergeLookAheadMinGroups (2^16) in operator== of an
-/// amc::HashMap without stored hashes and in merge into an amc::HashMap (hash_details::TableBase).
+/// of an amc::HashMap and in merge into an amc::FlatHashMap, from kMergeLookAheadMinGroups (2^15) in merge into an
+/// amc::HashMap, from kScanLookAheadMinGroups (2^16) in operator== of an amc::HashMap without stored hashes
+/// (hash_details::TableBase).
 void LookAheadArgs(benchmark::Benchmark* b) {
   for (int log2Groups = 13; log2Groups <= 17; ++log2Groups) {
     b->Arg(int64_t{6} << log2Groups);
