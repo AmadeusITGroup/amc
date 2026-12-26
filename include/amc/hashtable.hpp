@@ -1081,7 +1081,7 @@ class AMC_EMPTY_BASES HashTable
       }
       if constexpr (std::is_nothrow_invocable<const Hash&, const Key&>::value) {
         if (AMC_UNLIKELY(o.hasIndex() &&
-                         o.groupCount() >= (kCacheHash ? kSearchLookAheadMinGroups : kMergeLookAheadMinGroups))) {
+                         o.groupCount() >= (kCacheHash ? kSearchLookAheadMinGroups : kScanLookAheadMinGroups))) {
           return denseEqualsAhead<false>(o);
         }
       }
@@ -4048,8 +4048,8 @@ class AMC_EMPTY_BASES HashTable
         std::disjunction<std::bool_constant<kCacheHash>, std::is_nothrow_invocable<const Hash&, const Key&>>::value;
     bool freedLast;
     if constexpr (kHashesNothrow) {
-      freedLast = !isSmall() && groupCount() >= kMergeLookAheadMinGroups ? eraseDensePositionsIf<true>(pred)
-                                                                         : eraseDensePositionsIf<false>(pred);
+      freedLast = !isSmall() && groupCount() >= kScanLookAheadMinGroups ? eraseDensePositionsIf<true>(pred)
+                                                                        : eraseDensePositionsIf<false>(pred);
     } else {
       freedLast = eraseDensePositionsIf<false>(pred);
     }

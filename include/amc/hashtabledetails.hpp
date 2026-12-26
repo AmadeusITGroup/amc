@@ -1478,7 +1478,8 @@ class TableBase {
   static constexpr std::size_t kMaxQuadrupledGroups = 16;
 
   /// Prefetch look-ahead distance and group-count thresholds for large-index batch loops: insertions of ranges and
-  /// index rebuilds; erase(first, last), flat merges, operator== with stored hashes or flat; the other ones.
+  /// index rebuilds; erase(first, last), flat merges, operator== with stored hashes or flat; dense merges; dense
+  /// erase_if and operator== without stored hashes.
   static constexpr unsigned int kIndexLookAhead = 16;
   static_assert((kIndexLookAhead & (kIndexLookAhead - 1U)) == 0, "the rings of the look-aheads are masked");
 #ifndef AMC_HASHTABLE_TEST_THRESHOLDS
@@ -1486,7 +1487,8 @@ class TableBase {
   static constexpr std::size_t kPrefetchMinGroups = 1UL << 12U;
   static constexpr std::size_t kInsertLookAheadMinGroups = 1UL << 13U;
   static constexpr std::size_t kSearchLookAheadMinGroups = 1UL << 14U;
-  static constexpr std::size_t kMergeLookAheadMinGroups = 1UL << 16U;
+  static constexpr std::size_t kMergeLookAheadMinGroups = 1UL << 15U;
+  static constexpr std::size_t kScanLookAheadMinGroups = 1UL << 16U;
 #else
   // Tests only (the differential test, see test/CMakeLists.txt), with the same definition in all the translation units
   // of the program: the look-ahead loops, and the ones of buildIndex, in tables of a few hundred elements.
@@ -1494,6 +1496,7 @@ class TableBase {
   static constexpr std::size_t kInsertLookAheadMinGroups = 32;
   static constexpr std::size_t kSearchLookAheadMinGroups = 64;
   static constexpr std::size_t kMergeLookAheadMinGroups = 128;
+  static constexpr std::size_t kScanLookAheadMinGroups = 128;
 #endif
 
   /// Indexes of at most this many groups are filled by stores of whole group headers (Group::setLane): consecutive
