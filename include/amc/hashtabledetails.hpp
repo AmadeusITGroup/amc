@@ -342,8 +342,14 @@ inline constexpr LaneMask kGroupLanesMask = kLaneBits & kAllLanesBits;
 inline bool AnyLane(LaneMask m) noexcept { return (m & kAllLanesBits) != 0; }
 
 /// The unmasked match 'm' without its first lane, which must exist (NEON: without all its bits, which AnyLane tests).
+/// From 'm' alone: the bit of the lane would keep a register during the comparison of the keys.
 inline LaneMask NextLanes(LaneMask m) noexcept {
-  return kLaneStride == 1 ? m & (m - 1U) : m & ~(LaneMask{0xF} << CountTrailingZeros(m));
+  if constexpr (kLaneStride == 1) {
+    return m & (m - 1U);
+  } else {
+    const LaneMask low = m & (LaneMask{0} - m);
+    return m - ((low << kLaneStride) - low);
+  }
 }
 
 /// Bitmask (bits 0..7) of zero bytes in 'x', without cross-byte borrows.
