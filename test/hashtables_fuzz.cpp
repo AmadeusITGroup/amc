@@ -2354,13 +2354,46 @@ class Fuzzer {
       reusesHashes = _a.t.bucket_count() != 0 && _b.t.bucket_count() != 0 &&
                      hash_details::TestAccess::SaltOf(_a.t) == hash_details::TestAccess::SaltOf(_b.t);
     }
+    const unsigned variant = _in.byte();
+    if ((variant & 2U) != 0) {
+      equalityWithRebuilt();
+      return;
+    }
     bool equal = false;
     if (attempt([&] {
           const NoCallsIn noCallsIn("operator== reusing the stored hashes", reusesHashes, NoCallsIn::kHashOnly);
-          equal = _in.coin() ? _a.t == _b.t : !(_a.t != _b.t);
+          equal = (variant & 1U) != 0 ? _a.t == _b.t : !(_a.t != _b.t);
         })) {
       AMC_FUZZ_CHECK(equal == (_a.m == _b.m));
     }
+  }
+
+  /// _a and a table of the same elements, inserted in the order of their keys, with a salt of its own (and a seed of
+  /// its own for a SeededHash): _a and _b seldom have the same size, without which operator== looks up nothing. Then
+  /// with a key or a mapped value of the other table changed.
+  void equalityWithRebuilt() {
+    C rebuilt = Tracked<C>::MakeTable(MakeHash<C>(4), MakeAlloc(0));
+    for (const auto& kv : _a.m) {
+      if constexpr (kCopies) {
+        rebuilt.insert(*std::as_const(_a.t).find(MakeT<K>(kv.first)));
+      } else {
+        rebuilt.insert(MakeElement<C>(kv.first, kv.second));
+      }
+    }
+    bool equal = false;
+    if (!attempt([&] { equal = _a.t == rebuilt && rebuilt == _a.t; })) {
+      return;
+    }
+    AMC_FUZZ_CHECK(equal);
+    if (_a.m.empty()) {
+      return;
+    }
+    const auto changed = std::next(_a.m.begin(), _in.range(0, static_cast<int>(_a.m.size()) - 1));
+    const bool changesKey = !kIsMap<C> || _in.coin();
+    AMC_FUZZ_CHECK(rebuilt.erase(MakeT<K>(changed->first)) == 1U);
+    rebuilt.insert(MakeElement<C>(changesKey ? _maxKey + 1 : changed->first, changed->second + 1));
+    AMC_FUZZ_CHECK(rebuilt.size() == _a.t.size());
+    AMC_FUZZ_CHECK(_a.t != rebuilt && rebuilt != _a.t);
   }
 
   /// An insertion, erasure or lookup in _b or in the sibling, without failure.
