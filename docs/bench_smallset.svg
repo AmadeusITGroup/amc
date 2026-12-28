@@ -71,82 +71,82 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="724.0" y="455.0" class="tick" text-anchor="middle">10 µs</text>
 <line x1="258.0" y1="438.0" x2="732.0" y2="438.0" class="axis"/>
 <text x="28.0" y="247.5" class="label" text-anchor="start">All large</text>
-<line x1="438.3" y1="243.0" x2="622.3" y2="243.0" class="link"/>
-<circle cx="622.3" cy="243.0" r="5.5" class="ring ref"/>
-<circle cx="560.4" cy="243.0" r="5.5" class="ring uno"/>
-<circle cx="449.5" cy="243.0" r="4.5" class="dot amchash"/>
-<polygon points="464.6,235.0 471.6,247.0 457.7,247.0" class="triangle amcflathash"/>
-<circle cx="517.2" cy="243.0" r="4.5" class="dot amc"/>
-<polygon points="618.3,236.5 624.8,243.0 618.3,249.5 611.8,243.0" class="diamond small"/>
-<polygon points="516.9,236.5 523.4,243.0 516.9,249.5 510.4,243.0" class="diamond smallflat"/>
-<polygon points="438.3,236.5 444.8,243.0 438.3,249.5 431.8,243.0" class="diamond smallhashset"/>
-<text x="852" y="247.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.4×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="439.9" y1="243.0" x2="627.0" y2="243.0" class="link"/>
+<circle cx="627.0" cy="243.0" r="5.5" class="ring ref"/>
+<circle cx="564.0" cy="243.0" r="5.5" class="ring uno"/>
+<circle cx="451.5" cy="243.0" r="4.5" class="dot amchash"/>
+<polygon points="459.0,235.0 465.9,247.0 452.0,247.0" class="triangle amcflathash"/>
+<circle cx="516.9" cy="243.0" r="4.5" class="dot amc"/>
+<polygon points="619.2,236.5 625.7,243.0 619.2,249.5 612.7,243.0" class="diamond small"/>
+<polygon points="518.9,236.5 525.4,243.0 518.9,249.5 512.4,243.0" class="diamond smallflat"/>
+<polygon points="439.9,236.5 446.4,243.0 439.9,249.5 433.4,243.0" class="diamond smallhashset"/>
+<text x="852" y="247.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.5×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="277.5" class="label" text-anchor="start">50 % small</text>
-<line x1="394.4" y1="273.0" x2="576.1" y2="273.0" class="link"/>
-<circle cx="576.1" cy="273.0" r="5.5" class="ring ref"/>
-<circle cx="516.2" cy="273.0" r="5.5" class="ring uno"/>
-<circle cx="411.9" cy="273.0" r="4.5" class="dot amchash"/>
-<polygon points="425.0,265.0 431.9,277.0 418.1,277.0" class="triangle amcflathash"/>
-<circle cx="473.1" cy="273.0" r="4.5" class="dot amc"/>
-<polygon points="560.6,266.5 567.1,273.0 560.6,279.5 554.1,273.0" class="diamond small"/>
-<polygon points="463.1,266.5 469.6,273.0 463.1,279.5 456.6,273.0" class="diamond smallflat"/>
-<polygon points="394.4,266.5 400.9,273.0 394.4,279.5 387.9,273.0" class="diamond smallhashset"/>
-<text x="852" y="277.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.7×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="397.1" y1="273.0" x2="580.4" y2="273.0" class="link"/>
+<circle cx="580.4" cy="273.0" r="5.5" class="ring ref"/>
+<circle cx="519.9" cy="273.0" r="5.5" class="ring uno"/>
+<circle cx="413.8" cy="273.0" r="4.5" class="dot amchash"/>
+<polygon points="420.1,265.0 427.0,277.0 413.2,277.0" class="triangle amcflathash"/>
+<circle cx="472.8" cy="273.0" r="4.5" class="dot amc"/>
+<polygon points="561.3,266.5 567.8,273.0 561.3,279.5 554.8,273.0" class="diamond small"/>
+<polygon points="465.6,266.5 472.1,273.0 465.6,279.5 459.1,273.0" class="diamond smallflat"/>
+<polygon points="397.1,266.5 403.6,273.0 397.1,279.5 390.6,273.0" class="diamond smallhashset"/>
+<text x="852" y="277.5" class="ratio" text-anchor="end"><tspan font-weight="600">3.8×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="307.5" class="label" text-anchor="start">80 % small</text>
-<line x1="350.9" y1="303.0" x2="525.8" y2="303.0" class="link"/>
-<circle cx="525.8" cy="303.0" r="5.5" class="ring ref"/>
-<circle cx="470.2" cy="303.0" r="5.5" class="ring uno"/>
-<circle cx="375.5" cy="303.0" r="4.5" class="dot amchash"/>
-<polygon points="385.2,295.0 392.2,307.0 378.3,307.0" class="triangle amcflathash"/>
-<circle cx="428.5" cy="303.0" r="4.5" class="dot amc"/>
-<polygon points="485.4,296.5 491.9,303.0 485.4,309.5 478.9,303.0" class="diamond small"/>
-<polygon points="398.4,296.5 404.9,303.0 398.4,309.5 391.9,303.0" class="diamond smallflat"/>
-<polygon points="350.9,296.5 357.4,303.0 350.9,309.5 344.4,303.0" class="diamond smallhashset"/>
-<text x="852" y="307.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.4×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="348.8" y1="303.0" x2="529.9" y2="303.0" class="link"/>
+<circle cx="529.9" cy="303.0" r="5.5" class="ring ref"/>
+<circle cx="473.4" cy="303.0" r="5.5" class="ring uno"/>
+<circle cx="376.5" cy="303.0" r="4.5" class="dot amchash"/>
+<polygon points="381.5,295.0 388.5,307.0 374.6,307.0" class="triangle amcflathash"/>
+<circle cx="428.3" cy="303.0" r="4.5" class="dot amc"/>
+<polygon points="486.3,296.5 492.8,303.0 486.3,309.5 479.8,303.0" class="diamond small"/>
+<polygon points="399.6,296.5 406.1,303.0 399.6,309.5 393.1,303.0" class="diamond smallflat"/>
+<polygon points="348.8,296.5 355.3,303.0 348.8,309.5 342.3,303.0" class="diamond smallhashset"/>
+<text x="852" y="307.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.5×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="337.5" class="label" text-anchor="start">90 % small</text>
-<line x1="333.6" y1="333.0" x2="499.4" y2="333.0" class="link"/>
-<circle cx="499.4" cy="333.0" r="5.5" class="ring ref"/>
-<circle cx="447.7" cy="333.0" r="5.5" class="ring uno"/>
-<circle cx="358.3" cy="333.0" r="4.5" class="dot amchash"/>
-<polygon points="366.1,325.0 373.1,337.0 359.2,337.0" class="triangle amcflathash"/>
-<circle cx="406.6" cy="333.0" r="4.5" class="dot amc"/>
-<polygon points="434.1,326.5 440.6,333.0 434.1,339.5 427.6,333.0" class="diamond small"/>
-<polygon points="355.9,326.5 362.4,333.0 355.9,339.5 349.4,333.0" class="diamond smallflat"/>
-<polygon points="333.6,326.5 340.1,333.0 333.6,339.5 327.1,333.0" class="diamond smallhashset"/>
+<line x1="324.2" y1="333.0" x2="503.1" y2="333.0" class="link"/>
+<circle cx="503.1" cy="333.0" r="5.5" class="ring ref"/>
+<circle cx="450.8" cy="333.0" r="5.5" class="ring uno"/>
+<circle cx="359.3" cy="333.0" r="4.5" class="dot amchash"/>
+<polygon points="361.3,325.0 368.2,337.0 354.4,337.0" class="triangle amcflathash"/>
+<circle cx="405.9" cy="333.0" r="4.5" class="dot amc"/>
+<polygon points="434.8,326.5 441.3,333.0 434.8,339.5 428.3,333.0" class="diamond small"/>
+<polygon points="359.3,326.5 365.8,333.0 359.3,339.5 352.8,333.0" class="diamond smallflat"/>
+<polygon points="324.2,326.5 330.7,333.0 324.2,339.5 317.7,333.0" class="diamond smallhashset"/>
 <text x="852" y="337.5" class="ratio" text-anchor="end"><tspan font-weight="600">5.3×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="367.5" class="label" text-anchor="start">95 % small</text>
-<line x1="314.9" y1="363.0" x2="481.1" y2="363.0" class="link"/>
-<circle cx="481.1" cy="363.0" r="5.5" class="ring ref"/>
-<circle cx="433.9" cy="363.0" r="5.5" class="ring uno"/>
-<circle cx="348.1" cy="363.0" r="4.5" class="dot amchash"/>
-<polygon points="353.7,355.0 360.7,367.0 346.8,367.0" class="triangle amcflathash"/>
-<circle cx="393.8" cy="363.0" r="4.5" class="dot amc"/>
-<polygon points="385.8,356.5 392.3,363.0 385.8,369.5 379.3,363.0" class="diamond small"/>
-<polygon points="326.4,356.5 332.9,363.0 326.4,369.5 319.9,363.0" class="diamond smallflat"/>
-<polygon points="314.9,356.5 321.4,363.0 314.9,369.5 308.4,363.0" class="diamond smallhashset"/>
-<text x="852" y="367.5" class="ratio" text-anchor="end"><tspan font-weight="600">6.0×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="308.4" y1="363.0" x2="485.2" y2="363.0" class="link"/>
+<circle cx="485.2" cy="363.0" r="5.5" class="ring ref"/>
+<circle cx="436.5" cy="363.0" r="5.5" class="ring uno"/>
+<circle cx="349.9" cy="363.0" r="4.5" class="dot amchash"/>
+<polygon points="349.7,355.0 356.6,367.0 342.7,367.0" class="triangle amcflathash"/>
+<circle cx="392.3" cy="363.0" r="4.5" class="dot amc"/>
+<polygon points="387.7,356.5 394.2,363.0 387.7,369.5 381.2,363.0" class="diamond small"/>
+<polygon points="327.3,356.5 333.8,363.0 327.3,369.5 320.8,363.0" class="diamond smallflat"/>
+<polygon points="308.4,356.5 314.9,363.0 308.4,369.5 301.9,363.0" class="diamond smallhashset"/>
+<text x="852" y="367.5" class="ratio" text-anchor="end"><tspan font-weight="600">6.2×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="397.5" class="label" text-anchor="start">99 % small</text>
-<line x1="287.1" y1="393.0" x2="461.1" y2="393.0" class="link"/>
-<circle cx="461.1" cy="393.0" r="5.5" class="ring ref"/>
-<circle cx="418.4" cy="393.0" r="5.5" class="ring uno"/>
-<circle cx="338.8" cy="393.0" r="4.5" class="dot amchash"/>
-<polygon points="342.5,385.0 349.4,397.0 335.6,397.0" class="triangle amcflathash"/>
-<circle cx="379.8" cy="393.0" r="4.5" class="dot amc"/>
-<polygon points="310.0,386.5 316.5,393.0 310.0,399.5 303.5,393.0" class="diamond small"/>
-<polygon points="287.1,386.5 293.6,393.0 287.1,399.5 280.6,393.0" class="diamond smallflat"/>
-<polygon points="302.1,386.5 308.6,393.0 302.1,399.5 295.6,393.0" class="diamond smallhashset"/>
-<text x="852" y="397.5" class="ratio" text-anchor="end"><tspan font-weight="600">7.5×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="288.2" y1="393.0" x2="465.2" y2="393.0" class="link"/>
+<circle cx="465.2" cy="393.0" r="5.5" class="ring ref"/>
+<circle cx="422.2" cy="393.0" r="5.5" class="ring uno"/>
+<circle cx="340.5" cy="393.0" r="4.5" class="dot amchash"/>
+<polygon points="337.9,385.0 344.9,397.0 331.0,397.0" class="triangle amcflathash"/>
+<circle cx="378.5" cy="393.0" r="4.5" class="dot amc"/>
+<polygon points="312.7,386.5 319.2,393.0 312.7,399.5 306.2,393.0" class="diamond small"/>
+<polygon points="288.2,386.5 294.7,393.0 288.2,399.5 281.7,393.0" class="diamond smallflat"/>
+<polygon points="293.4,386.5 299.9,393.0 293.4,399.5 286.9,393.0" class="diamond smallhashset"/>
+<text x="852" y="397.5" class="ratio" text-anchor="end"><tspan font-weight="600">7.7×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="427.5" class="label" text-anchor="start">All small</text>
-<line x1="270.4" y1="423.0" x2="454.4" y2="423.0" class="link"/>
-<circle cx="454.4" cy="423.0" r="5.5" class="ring ref"/>
-<circle cx="415.7" cy="423.0" r="5.5" class="ring uno"/>
-<circle cx="335.8" cy="423.0" r="4.5" class="dot amchash"/>
-<polygon points="338.7,415.0 345.6,427.0 331.8,427.0" class="triangle amcflathash"/>
-<circle cx="377.3" cy="423.0" r="4.5" class="dot amc"/>
-<polygon points="270.4,416.5 276.9,423.0 270.4,429.5 263.9,423.0" class="diamond small"/>
-<polygon points="276.0,416.5 282.5,423.0 276.0,429.5 269.5,423.0" class="diamond smallflat"/>
-<polygon points="297.3,416.5 303.8,423.0 297.3,429.5 290.8,423.0" class="diamond smallhashset"/>
-<text x="852" y="427.5" class="ratio" text-anchor="end"><tspan font-weight="600">7.9×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="274.9" y1="423.0" x2="458.5" y2="423.0" class="link"/>
+<circle cx="458.5" cy="423.0" r="5.5" class="ring ref"/>
+<circle cx="417.5" cy="423.0" r="5.5" class="ring uno"/>
+<circle cx="337.9" cy="423.0" r="4.5" class="dot amchash"/>
+<polygon points="334.2,415.0 341.2,427.0 327.3,427.0" class="triangle amcflathash"/>
+<circle cx="376.9" cy="423.0" r="4.5" class="dot amc"/>
+<polygon points="275.3,416.5 281.8,423.0 275.3,429.5 268.8,423.0" class="diamond small"/>
+<polygon points="274.9,416.5 281.4,423.0 274.9,429.5 268.4,423.0" class="diamond smallflat"/>
+<polygon points="288.9,416.5 295.4,423.0 288.9,429.5 282.4,423.0" class="diamond smallhashset"/>
+<text x="852" y="427.5" class="ratio" text-anchor="end"><tspan font-weight="600">8.4×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="500.0" class="panel" text-anchor="start">std::string of 12 characters</text>
 <line x1="325.9" y1="512.0" x2="325.9" y2="722.0" class="grid"/>
 <text x="325.9" y="739.0" class="tick" text-anchor="middle">100 ns</text>
@@ -156,73 +156,73 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="724.0" y="739.0" class="tick" text-anchor="middle">10 µs</text>
 <line x1="258.0" y1="722.0" x2="732.0" y2="722.0" class="axis"/>
 <text x="28.0" y="531.5" class="label" text-anchor="start">All large</text>
-<line x1="526.8" y1="527.0" x2="675.0" y2="527.0" class="link"/>
-<circle cx="675.0" cy="527.0" r="5.5" class="ring ref"/>
-<circle cx="601.0" cy="527.0" r="5.5" class="ring uno"/>
-<circle cx="526.8" cy="527.0" r="4.5" class="dot amchash"/>
-<circle cx="664.5" cy="527.0" r="4.5" class="dot amc"/>
-<polygon points="672.2,520.5 678.7,527.0 672.2,533.5 665.7,527.0" class="diamond small"/>
-<polygon points="667.5,520.5 674.0,527.0 667.5,533.5 661.0,527.0" class="diamond smallflat"/>
-<polygon points="536.8,520.5 543.3,527.0 536.8,533.5 530.3,527.0" class="diamond smallhashset"/>
+<line x1="530.7" y1="527.0" x2="675.6" y2="527.0" class="link"/>
+<circle cx="675.6" cy="527.0" r="5.5" class="ring ref"/>
+<circle cx="604.6" cy="527.0" r="5.5" class="ring uno"/>
+<circle cx="530.7" cy="527.0" r="4.5" class="dot amchash"/>
+<circle cx="667.5" cy="527.0" r="4.5" class="dot amc"/>
+<polygon points="673.0,520.5 679.5,527.0 673.0,533.5 666.5,527.0" class="diamond small"/>
+<polygon points="669.8,520.5 676.3,527.0 669.8,533.5 663.3,527.0" class="diamond smallflat"/>
+<polygon points="537.0,520.5 543.5,527.0 537.0,533.5 530.5,527.0" class="diamond smallhashset"/>
 <text x="852" y="531.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.1×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="561.5" class="label" text-anchor="start">50 % small</text>
-<line x1="485.3" y1="557.0" x2="627.6" y2="557.0" class="link"/>
-<circle cx="627.6" cy="557.0" r="5.5" class="ring ref"/>
-<circle cx="558.1" cy="557.0" r="5.5" class="ring uno"/>
-<circle cx="485.3" cy="557.0" r="4.5" class="dot amchash"/>
-<circle cx="616.8" cy="557.0" r="4.5" class="dot amc"/>
-<polygon points="617.2,550.5 623.7,557.0 617.2,563.5 610.7,557.0" class="diamond small"/>
-<polygon points="613.3,550.5 619.8,557.0 613.3,563.5 606.8,557.0" class="diamond smallflat"/>
-<polygon points="497.9,550.5 504.4,557.0 497.9,563.5 491.4,557.0" class="diamond smallhashset"/>
+<line x1="488.9" y1="557.0" x2="628.2" y2="557.0" class="link"/>
+<circle cx="628.2" cy="557.0" r="5.5" class="ring ref"/>
+<circle cx="561.2" cy="557.0" r="5.5" class="ring uno"/>
+<circle cx="488.9" cy="557.0" r="4.5" class="dot amchash"/>
+<circle cx="620.0" cy="557.0" r="4.5" class="dot amc"/>
+<polygon points="618.6,550.5 625.1,557.0 618.6,563.5 612.1,557.0" class="diamond small"/>
+<polygon points="615.3,550.5 621.8,557.0 615.3,563.5 608.8,557.0" class="diamond smallflat"/>
+<polygon points="499.4,550.5 505.9,557.0 499.4,563.5 492.9,557.0" class="diamond smallhashset"/>
 <text x="852" y="561.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="591.5" class="label" text-anchor="start">80 % small</text>
-<line x1="444.2" y1="587.0" x2="576.5" y2="587.0" class="link"/>
-<circle cx="576.5" cy="587.0" r="5.5" class="ring ref"/>
-<circle cx="515.3" cy="587.0" r="5.5" class="ring uno"/>
-<circle cx="444.2" cy="587.0" r="4.5" class="dot amchash"/>
-<circle cx="564.0" cy="587.0" r="4.5" class="dot amc"/>
-<polygon points="551.3,580.5 557.8,587.0 551.3,593.5 544.8,587.0" class="diamond small"/>
-<polygon points="547.6,580.5 554.1,587.0 547.6,593.5 541.1,587.0" class="diamond smallflat"/>
-<polygon points="461.8,580.5 468.3,587.0 461.8,593.5 455.3,587.0" class="diamond smallhashset"/>
+<line x1="447.8" y1="587.0" x2="577.2" y2="587.0" class="link"/>
+<circle cx="577.2" cy="587.0" r="5.5" class="ring ref"/>
+<circle cx="517.7" cy="587.0" r="5.5" class="ring uno"/>
+<circle cx="447.8" cy="587.0" r="4.5" class="dot amchash"/>
+<circle cx="567.3" cy="587.0" r="4.5" class="dot amc"/>
+<polygon points="552.2,580.5 558.7,587.0 552.2,593.5 545.7,587.0" class="diamond small"/>
+<polygon points="549.6,580.5 556.1,587.0 549.6,593.5 543.1,587.0" class="diamond smallflat"/>
+<polygon points="460.0,580.5 466.5,587.0 460.0,593.5 453.5,587.0" class="diamond smallhashset"/>
 <text x="852" y="591.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.4×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="621.5" class="label" text-anchor="start">90 % small</text>
-<line x1="425.1" y1="617.0" x2="548.1" y2="617.0" class="link"/>
-<circle cx="548.1" cy="617.0" r="5.5" class="ring ref"/>
-<circle cx="492.6" cy="617.0" r="5.5" class="ring uno"/>
-<circle cx="425.1" cy="617.0" r="4.5" class="dot amchash"/>
-<circle cx="533.9" cy="617.0" r="4.5" class="dot amc"/>
-<polygon points="507.6,610.5 514.1,617.0 507.6,623.5 501.1,617.0" class="diamond small"/>
-<polygon points="505.7,610.5 512.2,617.0 505.7,623.5 499.2,617.0" class="diamond smallflat"/>
-<polygon points="444.4,610.5 450.9,617.0 444.4,623.5 437.9,617.0" class="diamond smallhashset"/>
+<line x1="428.5" y1="617.0" x2="548.5" y2="617.0" class="link"/>
+<circle cx="548.5" cy="617.0" r="5.5" class="ring ref"/>
+<circle cx="497.6" cy="617.0" r="5.5" class="ring uno"/>
+<circle cx="428.5" cy="617.0" r="4.5" class="dot amchash"/>
+<circle cx="537.6" cy="617.0" r="4.5" class="dot amc"/>
+<polygon points="509.3,610.5 515.8,617.0 509.3,623.5 502.8,617.0" class="diamond small"/>
+<polygon points="508.1,610.5 514.6,617.0 508.1,623.5 501.6,617.0" class="diamond smallflat"/>
+<polygon points="444.9,610.5 451.4,617.0 444.9,623.5 438.4,617.0" class="diamond smallhashset"/>
 <text x="852" y="621.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.6×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="651.5" class="label" text-anchor="start">95 % small</text>
-<line x1="413.0" y1="647.0" x2="528.9" y2="647.0" class="link"/>
-<circle cx="528.9" cy="647.0" r="5.5" class="ring ref"/>
-<circle cx="478.9" cy="647.0" r="5.5" class="ring uno"/>
-<circle cx="413.0" cy="647.0" r="4.5" class="dot amchash"/>
-<circle cx="513.3" cy="647.0" r="4.5" class="dot amc"/>
-<polygon points="475.6,640.5 482.1,647.0 475.6,653.5 469.1,647.0" class="diamond small"/>
-<polygon points="475.4,640.5 481.9,647.0 475.4,653.5 468.9,647.0" class="diamond smallflat"/>
-<polygon points="434.9,640.5 441.4,647.0 434.9,653.5 428.4,647.0" class="diamond smallhashset"/>
+<line x1="415.3" y1="647.0" x2="529.7" y2="647.0" class="link"/>
+<circle cx="529.7" cy="647.0" r="5.5" class="ring ref"/>
+<circle cx="484.0" cy="647.0" r="5.5" class="ring uno"/>
+<circle cx="415.3" cy="647.0" r="4.5" class="dot amchash"/>
+<circle cx="516.8" cy="647.0" r="4.5" class="dot amc"/>
+<polygon points="476.9,640.5 483.4,647.0 476.9,653.5 470.4,647.0" class="diamond small"/>
+<polygon points="475.6,640.5 482.1,647.0 475.6,653.5 469.1,647.0" class="diamond smallflat"/>
+<polygon points="435.8,640.5 442.3,647.0 435.8,653.5 429.3,647.0" class="diamond smallhashset"/>
 <text x="852" y="651.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.9×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="681.5" class="label" text-anchor="start">99 % small</text>
-<line x1="402.2" y1="677.0" x2="509.3" y2="677.0" class="link"/>
-<circle cx="509.3" cy="677.0" r="5.5" class="ring ref"/>
-<circle cx="466.1" cy="677.0" r="5.5" class="ring uno"/>
-<circle cx="402.2" cy="677.0" r="4.5" class="dot amchash"/>
-<circle cx="491.7" cy="677.0" r="4.5" class="dot amc"/>
-<polygon points="436.7,670.5 443.2,677.0 436.7,683.5 430.2,677.0" class="diamond small"/>
-<polygon points="437.8,670.5 444.3,677.0 437.8,683.5 431.3,677.0" class="diamond smallflat"/>
-<polygon points="424.5,670.5 431.0,677.0 424.5,683.5 418.0,677.0" class="diamond smallhashset"/>
+<line x1="405.9" y1="677.0" x2="509.7" y2="677.0" class="link"/>
+<circle cx="509.7" cy="677.0" r="5.5" class="ring ref"/>
+<circle cx="472.6" cy="677.0" r="5.5" class="ring uno"/>
+<circle cx="405.9" cy="677.0" r="4.5" class="dot amchash"/>
+<circle cx="495.0" cy="677.0" r="4.5" class="dot amc"/>
+<polygon points="435.1,670.5 441.6,677.0 435.1,683.5 428.6,677.0" class="diamond small"/>
+<polygon points="438.2,670.5 444.7,677.0 438.2,683.5 431.7,677.0" class="diamond smallflat"/>
+<polygon points="426.1,670.5 432.6,677.0 426.1,683.5 419.6,677.0" class="diamond smallhashset"/>
 <text x="852" y="681.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.3×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="711.5" class="label" text-anchor="start">All small</text>
-<line x1="399.5" y1="707.0" x2="502.9" y2="707.0" class="link"/>
-<circle cx="502.9" cy="707.0" r="5.5" class="ring ref"/>
-<circle cx="461.2" cy="707.0" r="5.5" class="ring uno"/>
-<circle cx="399.5" cy="707.0" r="4.5" class="dot amchash"/>
-<circle cx="484.4" cy="707.0" r="4.5" class="dot amc"/>
-<polygon points="419.9,700.5 426.4,707.0 419.9,713.5 413.4,707.0" class="diamond small"/>
-<polygon points="424.5,700.5 431.0,707.0 424.5,713.5 418.0,707.0" class="diamond smallflat"/>
-<polygon points="423.0,700.5 429.5,707.0 423.0,713.5 416.5,707.0" class="diamond smallhashset"/>
+<line x1="401.3" y1="707.0" x2="503.1" y2="707.0" class="link"/>
+<circle cx="503.1" cy="707.0" r="5.5" class="ring ref"/>
+<circle cx="467.9" cy="707.0" r="5.5" class="ring uno"/>
+<circle cx="401.3" cy="707.0" r="4.5" class="dot amchash"/>
+<circle cx="487.1" cy="707.0" r="4.5" class="dot amc"/>
+<polygon points="421.3,700.5 427.8,707.0 421.3,713.5 414.8,707.0" class="diamond small"/>
+<polygon points="422.9,700.5 429.4,707.0 422.9,713.5 416.4,707.0" class="diamond smallflat"/>
+<polygon points="430.2,700.5 436.7,707.0 430.2,713.5 423.7,707.0" class="diamond smallhashset"/>
 <text x="852" y="711.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.5×</tspan> <tspan class="word">faster</tspan></text>
 </svg>
