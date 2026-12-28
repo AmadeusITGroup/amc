@@ -51,34 +51,34 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="670.6" y="345.0" class="tick" text-anchor="middle">1 ms</text>
 <line x1="258.0" y1="328.0" x2="732.0" y2="328.0" class="axis"/>
 <text x="28.0" y="167.5" class="label" text-anchor="start">Assign a count or a range</text>
-<line x1="505.5" y1="163.0" x2="505.6" y2="163.0" class="link"/>
-<circle cx="505.5" cy="163.0" r="5.5" class="ring ref"/>
-<circle cx="505.6" cy="163.0" r="4.5" class="dot amc"/>
+<line x1="505.8" y1="163.0" x2="506.0" y2="163.0" class="link"/>
+<circle cx="505.8" cy="163.0" r="5.5" class="ring ref"/>
+<circle cx="506.0" cy="163.0" r="4.5" class="dot amc"/>
 <text x="852" y="167.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
 <text x="28.0" y="197.5" class="label" text-anchor="start">Construct and swap</text>
-<line x1="399.8" y1="193.0" x2="401.0" y2="193.0" class="link"/>
-<circle cx="401.0" cy="193.0" r="5.5" class="ring ref"/>
-<circle cx="399.8" cy="193.0" r="4.5" class="dot amc"/>
+<line x1="400.8" y1="193.0" x2="401.5" y2="193.0" class="link"/>
+<circle cx="400.8" cy="193.0" r="5.5" class="ring ref"/>
+<circle cx="401.5" cy="193.0" r="4.5" class="dot amc"/>
 <text x="852" y="197.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
 <text x="28.0" y="227.5" class="label" text-anchor="start">Insert at end, erase at front</text>
-<line x1="569.1" y1="223.0" x2="576.2" y2="223.0" class="link"/>
-<circle cx="569.1" cy="223.0" r="5.5" class="ring ref"/>
-<circle cx="576.2" cy="223.0" r="4.5" class="dot amc"/>
-<text x="852" y="227.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">slower</tspan></text>
+<line x1="570.2" y1="223.0" x2="579.9" y2="223.0" class="link"/>
+<circle cx="570.2" cy="223.0" r="5.5" class="ring ref"/>
+<circle cx="579.9" cy="223.0" r="4.5" class="dot amc"/>
+<text x="852" y="227.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.3×</tspan> <tspan class="word">slower</tspan></text>
 <text x="28.0" y="257.5" class="label" text-anchor="start">Insert N copies</text>
-<line x1="383.5" y1="253.0" x2="467.3" y2="253.0" class="link"/>
-<circle cx="467.3" cy="253.0" r="5.5" class="ring ref"/>
-<circle cx="383.5" cy="253.0" r="4.5" class="dot amc"/>
-<text x="852" y="257.5" class="ratio" text-anchor="end"><tspan font-weight="600">13×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="382.7" y1="253.0" x2="470.0" y2="253.0" class="link"/>
+<circle cx="470.0" cy="253.0" r="5.5" class="ring ref"/>
+<circle cx="382.7" cy="253.0" r="4.5" class="dot amc"/>
+<text x="852" y="257.5" class="ratio" text-anchor="end"><tspan font-weight="600">14×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="287.5" class="label" text-anchor="start">Insert a range of pointers</text>
-<line x1="527.8" y1="283.0" x2="540.6" y2="283.0" class="link"/>
-<circle cx="540.6" cy="283.0" r="5.5" class="ring ref"/>
-<circle cx="527.8" cy="283.0" r="4.5" class="dot amc"/>
-<text x="852" y="287.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.5×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="528.6" y1="283.0" x2="540.1" y2="283.0" class="link"/>
+<circle cx="540.1" cy="283.0" r="5.5" class="ring ref"/>
+<circle cx="528.6" cy="283.0" r="4.5" class="dot amc"/>
+<text x="852" y="287.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.4×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="317.5" class="label" text-anchor="start">Insert a std::set range</text>
-<line x1="538.8" y1="313.0" x2="552.3" y2="313.0" class="link"/>
-<circle cx="552.3" cy="313.0" r="5.5" class="ring ref"/>
-<circle cx="538.8" cy="313.0" r="4.5" class="dot amc"/>
+<line x1="541.0" y1="313.0" x2="554.4" y2="313.0" class="link"/>
+<circle cx="554.4" cy="313.0" r="5.5" class="ring ref"/>
+<circle cx="541.0" cy="313.0" r="4.5" class="dot amc"/>
 <text x="852" y="317.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.5×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="390.0" class="panel" text-anchor="start">uint32_t</text>
 <line x1="289.0" y1="402.0" x2="289.0" y2="612.0" class="grid"/>
@@ -95,40 +95,40 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="670.6" y="629.0" class="tick" text-anchor="middle">1 ms</text>
 <line x1="258.0" y1="612.0" x2="732.0" y2="612.0" class="axis"/>
 <text x="28.0" y="421.5" class="label" text-anchor="start">Assign a count or a range</text>
-<line x1="294.7" y1="417.0" x2="299.9" y2="417.0" class="link"/>
-<circle cx="294.7" cy="417.0" r="5.5" class="ring ref"/>
-<circle cx="299.9" cy="417.0" r="4.5" class="dot amc"/>
+<line x1="296.8" y1="417.0" x2="301.5" y2="417.0" class="link"/>
+<circle cx="296.8" cy="417.0" r="5.5" class="ring ref"/>
+<circle cx="301.5" cy="417.0" r="4.5" class="dot amc"/>
 <text x="852" y="421.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">slower</tspan></text>
 <text x="28.0" y="451.5" class="label" text-anchor="start">Construct and swap</text>
-<line x1="287.1" y1="447.0" x2="287.9" y2="447.0" class="link"/>
-<circle cx="287.9" cy="447.0" r="5.5" class="ring ref"/>
-<circle cx="287.1" cy="447.0" r="4.5" class="dot amc"/>
-<text x="852" y="451.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
+<line x1="288.0" y1="447.0" x2="297.1" y2="447.0" class="link"/>
+<circle cx="297.1" cy="447.0" r="5.5" class="ring ref"/>
+<circle cx="288.0" cy="447.0" r="4.5" class="dot amc"/>
+<text x="852" y="451.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.3×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="481.5" class="label" text-anchor="start">Insert at end, erase at front</text>
-<line x1="389.9" y1="477.0" x2="391.6" y2="477.0" class="link"/>
-<circle cx="391.6" cy="477.0" r="5.5" class="ring ref"/>
-<circle cx="389.9" cy="477.0" r="4.5" class="dot amc"/>
+<line x1="390.2" y1="477.0" x2="392.5" y2="477.0" class="link"/>
+<circle cx="392.5" cy="477.0" r="5.5" class="ring ref"/>
+<circle cx="390.2" cy="477.0" r="4.5" class="dot amc"/>
 <text x="852" y="481.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.1×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="511.5" class="label" text-anchor="start">Insert N copies</text>
-<line x1="322.9" y1="507.0" x2="325.5" y2="507.0" class="link"/>
-<circle cx="322.9" cy="507.0" r="5.5" class="ring ref"/>
-<circle cx="325.5" cy="507.0" r="4.5" class="dot amc"/>
+<line x1="323.2" y1="507.0" x2="327.4" y2="507.0" class="link"/>
+<circle cx="323.2" cy="507.0" r="5.5" class="ring ref"/>
+<circle cx="327.4" cy="507.0" r="4.5" class="dot amc"/>
 <text x="852" y="511.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.1×</tspan> <tspan class="word">slower</tspan></text>
 <text x="28.0" y="541.5" class="label" text-anchor="start">Insert a range of pointers</text>
-<line x1="358.0" y1="537.0" x2="360.2" y2="537.0" class="link"/>
-<circle cx="360.2" cy="537.0" r="5.5" class="ring ref"/>
-<circle cx="358.0" cy="537.0" r="4.5" class="dot amc"/>
+<line x1="358.8" y1="537.0" x2="361.4" y2="537.0" class="link"/>
+<circle cx="361.4" cy="537.0" r="5.5" class="ring ref"/>
+<circle cx="358.8" cy="537.0" r="4.5" class="dot amc"/>
 <text x="852" y="541.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.1×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="571.5" class="label" text-anchor="start">Insert a std::set range</text>
-<line x1="490.4" y1="567.0" x2="490.6" y2="567.0" class="link"/>
-<circle cx="490.6" cy="567.0" r="5.5" class="ring ref"/>
-<circle cx="490.4" cy="567.0" r="4.5" class="dot amc"/>
+<line x1="490.1" y1="567.0" x2="491.5" y2="567.0" class="link"/>
+<circle cx="491.5" cy="567.0" r="5.5" class="ring ref"/>
+<circle cx="490.1" cy="567.0" r="4.5" class="dot amc"/>
 <text x="852" y="571.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
 <text x="28.0" y="601.5" class="label" text-anchor="start">Grow to 1M by emplace_back</text>
-<line x1="672.4" y1="597.0" x2="697.5" y2="597.0" class="link"/>
-<circle cx="697.5" cy="597.0" r="5.5" class="ring ref"/>
-<circle cx="672.4" cy="597.0" r="4.5" class="dot amc"/>
-<text x="852" y="601.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.1×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="672.5" y1="597.0" x2="703.3" y2="597.0" class="link"/>
+<circle cx="703.3" cy="597.0" r="5.5" class="ring ref"/>
+<circle cx="672.5" cy="597.0" r="4.5" class="dot amc"/>
+<text x="852" y="601.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.5×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="674.0" class="panel" text-anchor="start">Complex non trivially relocatable type</text>
 <line x1="289.0" y1="686.0" x2="289.0" y2="866.0" class="grid"/>
 <text x="289.0" y="883.0" class="tick" text-anchor="middle">10 ns</text>
@@ -144,33 +144,33 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="670.6" y="883.0" class="tick" text-anchor="middle">1 ms</text>
 <line x1="258.0" y1="866.0" x2="732.0" y2="866.0" class="axis"/>
 <text x="28.0" y="705.5" class="label" text-anchor="start">Assign a count or a range</text>
-<line x1="504.3" y1="701.0" x2="505.1" y2="701.0" class="link"/>
-<circle cx="504.3" cy="701.0" r="5.5" class="ring ref"/>
-<circle cx="505.1" cy="701.0" r="4.5" class="dot amc"/>
+<line x1="506.2" y1="701.0" x2="506.3" y2="701.0" class="link"/>
+<circle cx="506.2" cy="701.0" r="5.5" class="ring ref"/>
+<circle cx="506.3" cy="701.0" r="4.5" class="dot amc"/>
 <text x="852" y="705.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
 <text x="28.0" y="735.5" class="label" text-anchor="start">Construct and swap</text>
-<line x1="401.1" y1="731.0" x2="402.5" y2="731.0" class="link"/>
-<circle cx="402.5" cy="731.0" r="5.5" class="ring ref"/>
-<circle cx="401.1" cy="731.0" r="4.5" class="dot amc"/>
+<line x1="402.9" y1="731.0" x2="403.1" y2="731.0" class="link"/>
+<circle cx="402.9" cy="731.0" r="5.5" class="ring ref"/>
+<circle cx="403.1" cy="731.0" r="4.5" class="dot amc"/>
 <text x="852" y="735.5" class="ratio" text-anchor="end"><tspan class="word">same</tspan></text>
 <text x="28.0" y="765.5" class="label" text-anchor="start">Insert at end, erase at front</text>
-<line x1="568.7" y1="761.0" x2="578.4" y2="761.0" class="link"/>
-<circle cx="568.7" cy="761.0" r="5.5" class="ring ref"/>
-<circle cx="578.4" cy="761.0" r="4.5" class="dot amc"/>
-<text x="852" y="765.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.3×</tspan> <tspan class="word">slower</tspan></text>
+<line x1="569.6" y1="761.0" x2="583.1" y2="761.0" class="link"/>
+<circle cx="569.6" cy="761.0" r="5.5" class="ring ref"/>
+<circle cx="583.1" cy="761.0" r="4.5" class="dot amc"/>
+<text x="852" y="765.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.5×</tspan> <tspan class="word">slower</tspan></text>
 <text x="28.0" y="795.5" class="label" text-anchor="start">Insert N copies</text>
-<line x1="454.8" y1="791.0" x2="477.1" y2="791.0" class="link"/>
-<circle cx="477.1" cy="791.0" r="5.5" class="ring ref"/>
-<circle cx="454.8" cy="791.0" r="4.5" class="dot amc"/>
-<text x="852" y="795.5" class="ratio" text-anchor="end"><tspan font-weight="600">2.0×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="458.8" y1="791.0" x2="469.9" y2="791.0" class="link"/>
+<circle cx="469.9" cy="791.0" r="5.5" class="ring ref"/>
+<circle cx="458.8" cy="791.0" r="4.5" class="dot amc"/>
+<text x="852" y="795.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.4×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="825.5" class="label" text-anchor="start">Insert a range of pointers</text>
-<line x1="535.8" y1="821.0" x2="538.7" y2="821.0" class="link"/>
-<circle cx="538.7" cy="821.0" r="5.5" class="ring ref"/>
-<circle cx="535.8" cy="821.0" r="4.5" class="dot amc"/>
+<line x1="537.2" y1="821.0" x2="539.3" y2="821.0" class="link"/>
+<circle cx="539.3" cy="821.0" r="5.5" class="ring ref"/>
+<circle cx="537.2" cy="821.0" r="4.5" class="dot amc"/>
 <text x="852" y="825.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.1×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="855.5" class="label" text-anchor="start">Insert a std::set range</text>
-<line x1="547.5" y1="851.0" x2="552.9" y2="851.0" class="link"/>
-<circle cx="552.9" cy="851.0" r="5.5" class="ring ref"/>
-<circle cx="547.5" cy="851.0" r="4.5" class="dot amc"/>
+<line x1="548.2" y1="851.0" x2="554.4" y2="851.0" class="link"/>
+<circle cx="554.4" cy="851.0" r="5.5" class="ring ref"/>
+<circle cx="548.2" cy="851.0" r="4.5" class="dot amc"/>
 <text x="852" y="855.5" class="ratio" text-anchor="end"><tspan font-weight="600">1.2×</tspan> <tspan class="word">faster</tspan></text>
 </svg>

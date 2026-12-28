@@ -57,19 +57,19 @@ text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans
 <text x="724.0" y="283.0" class="tick" text-anchor="middle">1 µs</text>
 <line x1="258.0" y1="266.0" x2="732.0" y2="266.0" class="axis"/>
 <text x="28.0" y="225.5" class="label" text-anchor="start">50 % small</text>
-<line x1="455.1" y1="221.0" x2="675.1" y2="221.0" class="link"/>
-<circle cx="675.1" cy="221.0" r="5.5" class="ring uno"/>
-<rect x="581.1" y="216.2" width="9.5" height="9.5" class="square absl"/>
-<polygon points="500.3,213.0 507.2,225.0 493.4,225.0" class="triangle amcflat"/>
-<circle cx="509.0" cy="221.0" r="4.5" class="dot amc"/>
-<polygon points="455.1,214.5 461.6,221.0 455.1,227.5 448.6,221.0" class="diamond smallhash"/>
-<text x="852" y="225.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.2×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="452.6" y1="221.0" x2="680.5" y2="221.0" class="link"/>
+<circle cx="680.5" cy="221.0" r="5.5" class="ring uno"/>
+<rect x="585.6" y="216.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="492.5,213.0 499.4,225.0 485.5,225.0" class="triangle amcflat"/>
+<circle cx="494.1" cy="221.0" r="4.5" class="dot amc"/>
+<polygon points="452.6,214.5 459.1,221.0 452.6,227.5 446.1,221.0" class="diamond smallhash"/>
+<text x="852" y="225.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.4×</tspan> <tspan class="word">faster</tspan></text>
 <text x="28.0" y="255.5" class="label" text-anchor="start">90 % small</text>
-<line x1="320.4" y1="251.0" x2="553.9" y2="251.0" class="link"/>
-<circle cx="553.9" cy="251.0" r="5.5" class="ring uno"/>
-<rect x="455.0" y="246.2" width="9.5" height="9.5" class="square absl"/>
-<polygon points="400.8,243.0 407.7,255.0 393.8,255.0" class="triangle amcflat"/>
-<circle cx="413.6" cy="251.0" r="4.5" class="dot amc"/>
-<polygon points="320.4,244.5 326.9,251.0 320.4,257.5 313.9,251.0" class="diamond smallhash"/>
-<text x="852" y="255.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.6×</tspan> <tspan class="word">faster</tspan></text>
+<line x1="318.6" y1="251.0" x2="560.0" y2="251.0" class="link"/>
+<circle cx="560.0" cy="251.0" r="5.5" class="ring uno"/>
+<rect x="460.1" y="246.2" width="9.5" height="9.5" class="square absl"/>
+<polygon points="395.0,243.0 401.9,255.0 388.1,255.0" class="triangle amcflat"/>
+<circle cx="402.9" cy="251.0" r="4.5" class="dot amc"/>
+<polygon points="318.6,244.5 325.1,251.0 318.6,257.5 312.1,251.0" class="diamond smallhash"/>
+<text x="852" y="255.5" class="ratio" text-anchor="end"><tspan font-weight="600">4.8×</tspan> <tspan class="word">faster</tspan></text>
 </svg>
