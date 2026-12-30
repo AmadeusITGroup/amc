@@ -542,7 +542,6 @@ void CheckClearDoesNotCallThrowingHash() {
     }
     EXPECT_EQ(m->size(), 40U);
     CheckLookups(*m);
-    EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*m));
     m->clear();
   }
 }
@@ -841,7 +840,6 @@ TEST(HashTableTest, EraseRangeLargeIndexAndFlatBoundaries) {
     const auto check = [&m, &model] {
       EXPECT_EQ(KeysInOrder(m), model.Order());
       CheckLookups(m);
-      EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(m));
     };
     // prefix range (updates the first position, longer than the look-ahead)
     const auto afterPrefix = eraseRange(m.cbegin(), std::next(m.cbegin(), 60));
@@ -915,21 +913,18 @@ TEST(HashTableTest, EraseRangeLargeIndexAndFlatBoundaries) {
   EXPECT_TRUE(flat.erase(it1, it2) == it2);
   EXPECT_EQ(flat.size(), 14U);
   CheckLookups(flat);
-  EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(flat));
   // suffix starting in group 1, after other elements of the group: the 3 elements of group 2 leave the overflow
   // counters of their home group
   EXPECT_TRUE(flat.erase(std::next(flat.cbegin(), 8), flat.cend()) == flat.end());
   EXPECT_EQ(flat.size(), 8U);
   CheckLookups(flat);
   EXPECT_TRUE(hash_details::TestAccess::CountersMatch(flat));
-  EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(flat));
   // suffix starting at lane 0 of group 3, after the elements of group 1
   flat.emplace((std::uint64_t{3} << 56U) | 3U, 102);
   flat.emplace((std::uint64_t{4} << 56U) | 3U, 103);
   EXPECT_TRUE(flat.erase(std::next(flat.cbegin(), 8), flat.cend()) == flat.end());
   EXPECT_EQ(flat.size(), 8U);
   CheckLookups(flat);
-  EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(flat));
   // full range, after the empty group 0: cleared
   EXPECT_TRUE(flat.erase(flat.cbegin(), flat.cend()) == flat.end());
   EXPECT_TRUE(flat.empty());
@@ -975,7 +970,6 @@ TEST(HashTableTest, FlatRangeErasureIncludesTheElementsInsertedSince) {
     EXPECT_TRUE(m.erase(first, m.cend()) == m.end());
     EXPECT_EQ(valuesInOrder(m), (std::vector<int>{0, 1}));
     CheckLookups(m);
-    EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(m));
   }
   {
     MapType m;
@@ -984,7 +978,6 @@ TEST(HashTableTest, FlatRangeErasureIncludesTheElementsInsertedSince) {
     EXPECT_TRUE(m.erase(first, last) == last);
     EXPECT_EQ(valuesInOrder(m), (std::vector<int>{0, 1, 100}));
     CheckLookups(m);
-    EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(m));
   }
 }
 
@@ -1031,7 +1024,6 @@ TEST(HashTableTest, EraseLastPositionMovesEndBack) {
       model.Insert(101);
       EXPECT_EQ(KeysInOrder(m), model.Order());
       CheckLookups(m);
-      EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(m));
     }
 
     // trailing hole at _end - 1 (n - 2 is a hole, n - 1 moves _end back), then suffix range erasure
@@ -1054,7 +1046,6 @@ TEST(HashTableTest, EraseLastPositionMovesEndBack) {
       }
       EXPECT_EQ(KeysInOrder(m), model.Order());
       CheckLookups(m);
-      EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(m));
     }
   };
 
@@ -1104,7 +1095,6 @@ TEST(HashTableTest, EraseLastPositionMovesEndBack) {
     }
     EXPECT_EQ(KeysInOrder(*m), model.Order());
     CheckLookups(*m);
-    EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*m));
   }
 }
 

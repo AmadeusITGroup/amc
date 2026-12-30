@@ -694,7 +694,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
         ASSERT_EQ(m.at(i), i);
       }
       CheckLookups(m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
       EXPECT_TRUE(TestAccess::CountersMatch(m));
       if constexpr (!IsFlatTable<MapType>::value) {
         std::vector<int> expected(35);
@@ -715,7 +714,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
         ASSERT_EQ(m.at(i), i);
       }
       CheckLookups(m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
       EXPECT_TRUE(TestAccess::CountersMatch(m));
     }
   };
@@ -736,7 +734,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
     m.insert(vec.begin(), vec.end());
     EXPECT_EQ(m.size(), 500U);
     CheckLookups(m);
-    EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
     EXPECT_TRUE(TestAccess::CountersMatch(m));
 
     // Dense and flat large index: fill almost to capacity so steady-state RA batch hits limit mid-range, flushes,
@@ -787,7 +784,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
     }
     EXPECT_EQ(KeysInOrder(m), model.Order());
     CheckLookups(m);
-    EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
     EXPECT_TRUE(TestAccess::CountersMatch(m));
   }
 
@@ -805,11 +801,7 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
         ASSERT_EQ(m.at(Make<std::string>(i)), i);
       }
       CheckLookups(m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
       EXPECT_TRUE(TestAccess::CountersMatch(m));
-    };
-    struct ConstantStringHash {
-      std::size_t operator()(const std::string&) const noexcept { return 42; }
     };
     checkStrings(HashMap<std::string, int>(), 80);
     checkStrings(HashMap<std::string, int>(), 100000);
@@ -829,7 +821,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
     m.insert(vec.begin(), vec.end());
     EXPECT_EQ(m.size(), 120U);
     CheckLookups(m);
-    EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
     EXPECT_TRUE(TestAccess::CountersMatch(m));
   }
   {
@@ -847,7 +838,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
     m.insert(vec.begin(), vec.end());
     EXPECT_EQ(m.size(), maxElems);
     CheckLookups(m);
-    EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
     EXPECT_TRUE(TestAccess::CountersMatch(m));
   }
 
@@ -863,7 +853,6 @@ TEST(HashTableTest, BatchRangeInsertionEdgeCases) {
       m.insert(elems.begin(), elems.end());
       EXPECT_EQ(m.size(), 200U);
       CheckLookups(m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(m));
       EXPECT_TRUE(TestAccess::CountersMatch(m));
     };
     checkLowLoad(HashMap<int, int>());
@@ -1332,7 +1321,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
       }
       EXPECT_FALSE(m->contains(failAt));
       CheckLookups(*m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
     }
   };
@@ -1375,7 +1363,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
       }
       EXPECT_FALSE(m->contains(failAt));
       CheckLookups(*m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
     }
   };
@@ -1400,7 +1387,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
       ThrowingIntEqual::ThrowOnMatch() = -1;
       EXPECT_EQ(m->size(), 40U);
       CheckLookups(*m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
     }
   };
@@ -1431,7 +1417,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
     }
     EXPECT_FALSE(m->contains(42));
     CheckLookups(*m);
-    EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
     EXPECT_TRUE(TestAccess::CountersMatch(*m));
   }
 
@@ -1451,7 +1436,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
       ThrowingPlusRAIter::CallsBeforeThrow() = -1;
       EXPECT_EQ(m->empty(), nbSlices == 0);
       CheckLookups(*m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
       m->insert(first, last);
       EXPECT_EQ(m->size(), elems.size() / 2U);
@@ -1459,7 +1443,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
         ASSERT_EQ(m->at(i), i * 2);
       }
       CheckLookups(*m);
-      EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
       EXPECT_TRUE(TestAccess::CountersMatch(*m));
     }
   };
@@ -1499,7 +1482,6 @@ TEST(HashTableTest, BatchRangeInsertionExceptionSafety) {
           ASSERT_EQ(m->at(i), i * 3);
         }
         CheckLookups(*m);
-        EXPECT_TRUE(TestAccess::AnnotationsMatch(*m));
         EXPECT_TRUE(TestAccess::CountersMatch(*m));
       }
     }

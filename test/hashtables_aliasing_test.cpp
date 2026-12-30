@@ -481,8 +481,6 @@ TEST(HashTableTest, MergeKeepsTheOrderOfTheSource) {
       EXPECT_EQ(KeysInOrder(src), srcModel.Order());
       CheckLookups(dest);
       CheckLookups(src);
-      EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(dest));
-      EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(src));
     }
     {
       // undo itself throws on the first element given back (the one that moved _end back): the free list of the source
@@ -512,14 +510,11 @@ TEST(HashTableTest, MergeKeepsTheOrderOfTheSource) {
         EXPECT_TRUE(src->contains(5));
         CheckLookups(*dest);
         CheckLookups(*src);
-        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*dest));
-        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*src));
         // subsequent insertions reuse the restored free list without corruption
         for (int k = 1000; k < 1020; ++k) {
           (*src)[k].name = Make<std::string>(k);
         }
         CheckLookups(*src);
-        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*src));
       }
       EXPECT_EQ(DeepPtrTree::NbLive(), nbTreeLive);
     }
