@@ -2330,6 +2330,9 @@ class VectorWithInplaceStorage : public VectorImpl<T, Alloc, SizeType, true, Gro
   /// Unpoisons the next inline elements, which the base classes do not know in the large state of a SmallVector (see
   /// the AddressSanitizer annotations).
   ~VectorWithInplaceStorage() { memory_details::UnpoisonBytes(_elems, sizeof(_elems)); }
+#elif defined(AMC_MSAN)
+  /// Without it, MemorySanitizer marks the inline elements as uninitialized before the base class destroys them.
+  __attribute__((no_sanitize("memory"))) ~VectorWithInplaceStorage() = default;
 #endif
 
  private:
