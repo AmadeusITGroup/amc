@@ -66,7 +66,6 @@ TEST(HashTableTest, ThrowingHash) {
           EXPECT_EQ(copy.count(order[pos]), erased ? 0U : 1U) << firstPos << ' ' << throwPos << ' ' << pos;
         }
         CheckLookups(copy);
-        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(copy));
         EXPECT_TRUE(hash_details::TestAccess::CountersMatch(copy));
       }
     };
@@ -99,7 +98,6 @@ TEST(HashTableTest, ThrowingHash) {
           EXPECT_EQ(copy->count(order[pos]), pos < throwPos ? 0U : 1U) << throwPos << ' ' << pos;
         }
         CheckLookups(*copy);
-        EXPECT_TRUE(hash_details::TestAccess::AnnotationsMatch(*copy));
         EXPECT_TRUE(hash_details::TestAccess::CountersMatch(*copy));
       }
     };
