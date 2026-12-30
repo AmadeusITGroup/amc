@@ -180,6 +180,45 @@ jobs:
       - name: test
         run: cd build && ctest -R '^hashtables_test$' --output-on-failure
 
+  # MemorySanitizer, which reports any value coming from code not instrumented as uninitialized: with a libc++ built with
+  # it (kept in the cache), and GoogleTest instrumented by CMAKE_CXX_FLAGS. Without optimizations: with -O1, Clang takes 5
+  # times longer to compile the instrumented tests. The GDB pretty-printers test expects the std::string of libstdc++
+  ci_memory_sanitizer:
+    runs-on: ubuntu-24.04  # not ubuntu-latest: the libc++ in the cache is built for it
+    env:
+      LIBCXX_TAG: llvmorg-23.1.8
+      LIBCXX_DIR: ${{ github.workspace }}/libcxx-msan
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install compiler
+        run: |
+          wget --retry-connrefused --waitretry=5 --tries=5 https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+      - name: libc++ from the cache
+        id: libcxx
+        uses: actions/cache@v6
+        with:
+          path: libcxx-msan
+          key: libcxx-msan-ubuntu-24.04-${{ env.LIBCXX_TAG }}
+      - name: build libc++
+        if: steps.libcxx.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch $LIBCXX_TAG --filter=blob:none --sparse https://github.com/llvm/llvm-project.git
+          git -C llvm-project sparse-checkout set cmake libc libcxx libcxxabi llvm/cmake llvm/utils runtimes third-party
+          cmake -S llvm-project/runtimes -B build-libcxx -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$LIBCXX_DIR -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi" -DLLVM_USE_SANITIZER=MemoryWithOrigins -DLIBCXXABI_USE_LLVM_UNWINDER=OFF -DLIBCXX_INCLUDE_TESTS=OFF -DLIBCXX_INCLUDE_BENCHMARKS=OFF -DLIBCXXABI_INCLUDE_TESTS=OFF
+          cmake --build build-libcxx --target install-cxx install-cxxabi --parallel $(nproc)
+      - name: cmake
+        run: |
+          export CXXFLAGS="-fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -nostdinc++ -isystem $LIBCXX_DIR/include/c++/v1"
+          export LDFLAGS="-stdlib=libc++ -L$LIBCXX_DIR/lib -Wl,-rpath,$LIBCXX_DIR/lib"
+          cmake -S . -B build -DCMAKE_C_COMPILER=clang-23 -DCMAKE_CXX_COMPILER=clang++-23 -DCMAKE_BUILD_TYPE=Debug -DAMC_WARNINGS_AS_ERRORS=ON
+      - name: build
+        run: cmake --build build --parallel $(nproc)
+      - name: test
+        # without the statistics of the hash function, 60 % of the time of hashtables_test: only arithmetic
+        run: cd build && GTEST_FILTER='-*.MixHashSpreads*' ctest -j -E '^gdb_printers_test$' --output-on-failure
+
   ci_coverage:
     runs-on: ubuntu-latest
     permissions:

@@ -157,6 +157,13 @@
 #define AMC_ASAN_ANNOTATE(...)
 #endif
 
+// MemorySanitizer (Clang only)
+#if defined(__has_feature)
+#if __has_feature(memory_sanitizer)
+#define AMC_MSAN 1
+#endif
+#endif
+
 // With ASan annotations, hash table insertions move storage to expose dangling references and iterators (see
 // HashTable::movesForChecks). This adds a member: disable it in the whole program only, with either
 // AMC_NO_HASHTABLE_INVALIDATION_CHECKS or AMC_NO_ASAN_ANNOTATIONS.
