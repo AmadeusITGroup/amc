@@ -1732,9 +1732,12 @@ std::uintmax_t RangeSize(const It& first, const It& last) {
   if constexpr (std::sized_sentinel_for<It, It>) {
     // std::distance would traverse the range for an input iterator_category (e.g. a computing transform_view).
     return static_cast<std::uintmax_t>(last - first);
+  } else {
+    return static_cast<std::uintmax_t>(std::distance(first, last));
   }
-#endif
+#else
   return static_cast<std::uintmax_t>(std::distance(first, last));
+#endif
 }
 
 /// Implementation class with definitions independent from the traits of type T and number of elements
