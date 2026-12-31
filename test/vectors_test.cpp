@@ -29,8 +29,11 @@
 #include <memory_resource>
 #endif
 
-#ifdef AMC_CXX23
+#ifdef AMC_CXX20
 #include <ranges>
+#endif
+
+#ifdef AMC_CXX23
 #if __has_include(<expected>)
 #include <expected>
 #endif
@@ -248,6 +251,89 @@ TYPED_TEST(VectorTest, ElementsAlignment) {
 
 /// Unscoped enumeration: its values convert implicitly to the size types and to the element types.
 enum SmallCount { kTwo = 2, kThree = 3 };
+
+#if defined(AMC_CXX20) && defined(__cpp_lib_ranges)
+TEST(VectorTest, SizedInputIterators) {
+  // A view computing its elements has an input iterator_category, but its length is known before the first insertion.
+  const auto computed = std::views::iota(0, 17) | std::views::transform([](int i) { return 2 * i; });
+  using It = decltype(computed.begin());
+  static_assert(std::is_same_v<typename std::iterator_traits<It>::iterator_category, std::input_iterator_tag>);
+  static_assert(std::sized_sentinel_for<It, It>);
+  vector<int> expected(17);
+  std::copy(computed.begin(), computed.end(), expected.begin());
+  const vector<int> constructed(computed.begin(), computed.end());
+  EXPECT_EQ(constructed, expected);
+  EXPECT_EQ(constructed.capacity(), constructed.size());
+
+  vector<int> assigned{42};
+  assigned.assign(computed.begin(), computed.end());
+  EXPECT_EQ(assigned, expected);
+  EXPECT_EQ(assigned.capacity(), expected.capacity());
+
+#ifdef AMC_NONSTD_FEATURES
+  vector<int> appended;
+  appended.append(computed.begin(), computed.end());
+  EXPECT_EQ(appended, expected);
+  EXPECT_EQ(appended.capacity(), expected.capacity());
+#endif
+
+  vector<int> inserted{-1, 42};
+  vector<int> reference(inserted);
+  reference.insert(reference.begin() + 1, expected.begin(), expected.end());
+  const auto pos = inserted.insert(inserted.begin() + 1, computed.begin(), computed.end());
+  EXPECT_EQ(pos, inserted.begin() + 1);
+  EXPECT_EQ(inserted, reference);
+  EXPECT_EQ(inserted.capacity(), reference.capacity());
+
+  // Measuring the range must not consume a single-pass iterator.
+  std::istringstream stream("1 2 3 4 5");
+  using Counted = std::counted_iterator<std::istream_iterator<int>>;
+  static_assert(std::sized_sentinel_for<Counted, Counted>);
+  const vector<int> fromStream(Counted(std::istream_iterator<int>(stream), 5), Counted());
+  EXPECT_EQ(fromStream, vector<int>({1, 2, 3, 4, 5}));
+  EXPECT_EQ(fromStream.capacity(), fromStream.size());
+}
+
+TEST(VectorTest, SizedInputIteratorsReadOnceInOrder) {
+  // Each call leaves the stream just after its elements, whatever the size of the vector before it.
+  std::istringstream stream("abcdefghijkl");
+  using Counted = std::counted_iterator<std::istreambuf_iterator<char>>;
+  vector<char> chunk;
+  for (const char* expected : {"abcd", "efgh", "ijkl"}) {
+    chunk.assign(Counted(std::istreambuf_iterator<char>(stream), 4), Counted());
+    EXPECT_EQ(std::string(chunk.begin(), chunk.end()), expected);
+  }
+
+  // The view reads the vector during the insertion: no element may be moved before the whole view is read.
+  const vector<std::string> initial{std::string(30, 'a'), std::string(30, 'b')};
+  const auto prefixes = [](const vector<std::string>& v) {
+    return std::views::iota(0, 2) | std::views::transform([&v](int i) { return v[i].substr(0, 3); });
+  };
+  vector<std::string> strings(initial);
+  strings.reserve(10);
+  const auto fromItself = prefixes(strings);
+  strings.insert(strings.begin(), fromItself.begin(), fromItself.end());
+  EXPECT_EQ(strings, vector<std::string>({"aaa", "bbb", initial[0], initial[1]}));
+
+  vector<int> sums{1};
+  const auto running = std::views::iota(1, 5) | std::views::transform([&sums](int i) { return sums.back() + i; });
+  sums.insert(sums.end(), running.begin(), running.end());
+  EXPECT_EQ(sums, vector<int>({1, 2, 4, 7, 11}));
+
+  // The initial elements are kept if the view throws.
+  vector<std::string> kept(initial);
+  kept.reserve(10);
+  const auto throwing = std::views::iota(0, 2) | std::views::transform([](int i) {
+                          if (i == 1) {
+                            throw std::runtime_error("view");
+                          }
+                          return std::string("new");
+                        });
+  EXPECT_THROW(kept.insert(kept.begin(), throwing.begin(), throwing.end()), std::runtime_error);
+  ASSERT_GE(kept.size(), initial.size());
+  EXPECT_TRUE(std::equal(initial.begin(), initial.end(), kept.begin()));
+}
+#endif
 
 TYPED_TEST(VectorTest, InputIterators) {
   using VectorType = TypeParam;

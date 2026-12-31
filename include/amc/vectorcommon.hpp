@@ -1716,6 +1716,22 @@ using IteratorCategory = typename std::iterator_traits<It>::iterator_category;
 template <class It>
 using IsInputIterator = std::is_convertible<amc::detected_or_t<void, IteratorCategory, It>, std::input_iterator_tag>;
 
+/// Length of [first, last) if its iterators give it without being consumed (from C++20), 0 otherwise.
+template <class InputIt, class Sentinel>
+std::uintmax_t KnownLength(const InputIt& first, const Sentinel& last) {
+  static_cast<void>(first);
+  static_cast<void>(last);
+#if defined(AMC_CXX20) && defined(__cpp_lib_ranges)
+  if constexpr (std::sized_sentinel_for<Sentinel, InputIt>) {
+    return static_cast<std::uintmax_t>(last - first);
+  } else {
+    return 0;
+  }
+#else
+  return 0;
+#endif
+}
+
 /// Implementation class with definitions independent from the traits of type T and number of elements
 template <class T, class Alloc, class SizeType, bool WithInlineElements, class GrowingPolicy>
 class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, GrowingPolicy,
@@ -2287,6 +2303,7 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
 
   template <class InputIt, class Sentinel>
   void appendInput(InputIt first, Sentinel last) {
+    this->adjustCapacity(static_cast<std::uintmax_t>(this->size()) + vec::KnownLength(first, last));
     for (; first != last; ++first) {
       this->emplace_back(*first);
     }
@@ -2301,7 +2318,13 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
 
   template <class InputIt>
   void constructFromImpl(InputIt first, InputIt last, std::input_iterator_tag) {
-    appendInput(first, last);
+    const std::uintmax_t count = vec::KnownLength(first, last);
+    if (count == 0) {
+      appendInput(first, last);
+    } else {
+      this->reserveExactly(count);
+      appendN(first, count);
+    }
   }
 
  protected:
