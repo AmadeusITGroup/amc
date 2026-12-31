@@ -123,12 +123,36 @@ The constructors from a range whose length is known in constant time, and `inser
 In optimized builds without AddressSanitizer, the lookups, insertions and erasures of a single element are always inlined into their caller (`always_inline`, `__forceinline` with MSVC), up to the search of the home group and the construction of a new element there; the rest is never inlined.
 
 - Left to their heuristics, the compilers called some of them, and an insertion called out of line into a large table is up to 2.6 times slower: with Clang 23, inserting a million integers into a reserved `FlatHashMap` takes 7.0 ns per element instead of 18.3.
-- The price is the code at each call: 300 to 1 330 bytes per operation, instead of 10 to 60 bytes for a call with an integer key (GCC 13 and Clang 23, `-O3`). Defining `AMC_NO_FORCE_INLINE` leaves the decision to the compiler (except for the prefetch helpers). Forced inlining is also off in debug builds and under AddressSanitizer.
+- The price is the code at each call: 300 to 1 330 bytes per operation, instead of 10 to 60 bytes for a call with an integer key (GCC 13 and Clang 23, `-O3`). Defining `AMC_NO_FORCE_INLINE` leaves the decision to the compiler (except for the prefetch helpers). Forced inlining is also off in debug builds and under AddressSanitizer. See [Code size and compilation time](#code-size-and-compilation-time).
 - From C++20, the range insertions and constructors from a contiguous iterator other than a pointer (the iterators of `std::vector`, `std::array`, `std::span` or `std::string`) pass the addresses of its elements: all these ranges share the code of the ranges of pointers instead of one per iterator type.
 - After a hit, GCC 13 removes the comparison of the iterator of `find` with `end()`: `m.find(k) != m.end()` takes 20 % less time for the hits of a `FlatHashMap` of 1 000 or 10 000 integers, 11 to 13 % for a `HashMap`. Clang 23 already did it for a `HashMap`, not for a `FlatHashMap` (5 to 7 % of the time of a hit).
 - The lookups and the insertions read the fingerprint of a key from a table of 32-bit words holding it 4 times, which SSE2 broadcasts with a single shuffle (from a table of bytes with AVX2, which broadcasts them from memory). They test the lanes in the match of the 16 bytes of the group header, without first clearing the bits of its counter bytes. With GCC, the address of the slots of a `FlatHashMap` group is complete before the lane is known.
 - On Zen 5, independent lookups of keys in the caches overlap until the instructions waiting for the comparison of their fingerprints fill the scheduler, or the registers that these instructions write fill the register file. With `uint32_t` keys and values, the hits of a `HashMap` of 1 000 or 10 000 elements take 8 to 16 % less time than with a table of bytes, a mask and the address computed last, and the ones of a `FlatHashMap` 9 to 13 % (14 to 15 % and 15 to 17 % for hits chained by their results among 1 000 elements, GCC 16 and Clang 23). With AVX2, the hits of a `HashMap` take 7 to 8 % less time with Clang, and 1 to 4 % with GCC.
 - The lookups among the inline elements of a `SmallHashMap` or `SmallHashSet` (`find`, `contains`, `count`, `at`, `equal_range`) compare a scalar key (integer, pointer, floating point number or enumeration, with `std::equal_to`) with all of them instead of stopping at the first equal one, and keep its position with conditional moves: the position of a hit causes no misprediction. A miss then waits for all the comparisons, where the predicted loop did not. The insertions, and the lookups after an erasure left a hole, keep the early exit.
+
+### Code size and compilation time
+
+Code size is the price of this speed. The fast paths inlined at each call, and the loops specialized for speed in the operations over all the elements (the rebuild of the index, the copies, the comparison, the compaction), give `HashMap` more code than most of the maps of [Against other hash maps](benchmarks.md#against-other-hash-maps), of which it is also the fastest on average. Its compilation stays cheap: a file using it compiles faster than with Abseil, as fast as with Boost in debug builds, and within 1.35 times of Boost at `-O3`.
+
+`uint64_t` keys and values, default hash functions, x86-64 at `-O3` (the Release build of CMake, as for the benchmarks), GCC 13 / Clang 23, C++20, CPU times on Zen 5 (Boost 1.93, Abseil 20260817, `ankerl::unordered_dense` 5.5, emhash8 1.4.1, `tsl::robin_map` 1.4.1):
+
+| Map | Code per call | Code per type | File, `-O3` | File, `-g` |
+|---|---|---|---|---|
+| `amc::HashMap` | 2.7 / 2.5 KiB | 28.0 / 24.2 KiB | 1.01 / 0.70 s | 0.61 / 0.45 s |
+| `amc::FlatHashMap` | 2.5 / 2.4 KiB | 18.2 / 16.4 KiB | 0.81 / 0.60 s | 0.57 / 0.42 s |
+| `boost::unordered_flat_map` | 1.9 / 1.9 KiB | 15.4 / 13.1 KiB | 0.76 / 0.61 s | 0.62 / 0.50 s |
+| `boost::unordered_node_map` | 1.9 / 1.9 KiB | 17.4 / 15.7 KiB | 0.80 / 0.66 s | 0.63 / 0.51 s |
+| `absl::flat_hash_map` | 1.5 / 1.0 KiB | 21.1 / 18.9 KiB | 1.24 / 1.13 s | 1.23 / 1.15 s |
+| `ankerl::unordered_dense` | 1.4 / 1.0 KiB | 21.3 / 16.9 KiB | 0.75 / 0.57 s | 0.50 / 0.37 s |
+| `emhash8::HashMap` | 3.3 / 1.5 KiB | 20.4 / 9.7 KiB | 0.61 / 0.35 s | 0.34 / 0.29 s |
+| `tsl::robin_map` | 2.5 / 0.6 KiB | 21.8 / 8.1 KiB | 0.71 / 0.42 s | 0.45 / 0.34 s |
+| `ska::bytell_hash_map` | 1.5 / 1.1 KiB | 40.3 / 17.6 KiB | 0.89 / 0.42 s | 0.33 / 0.25 s |
+| `std::unordered_map` | 0.9 / 0.5 KiB | 7.1 / 7.3 KiB | 0.21 / 0.16 s | 0.17 / 0.10 s |
+
+- **Code per call**: one call each of `emplace`, `operator[]`, `find`, `erase(k)` and an iteration. **Code per type**: 21 operations of one map type, each called once, paid once per type; for Abseil, it includes its compiled library (14.6 to 15.5 KiB), shared by all its types. **File**: compilation of these 21 operations, beyond a file without any map.
+- The header is light: on top of the standard headers that most files include (`<algorithm>`, `<functional>`, `<memory>`, `<ranges>`, `<string>`...), `<amc/hashmap.hpp>` takes 0.05 to 0.06 s, like `ankerl::unordered_dense`, against 0.16 s for Boost and 0.63 to 0.75 s for Abseil.
+- `FlatHashMap`, a single array, has the code per type of the other maps. Where code size matters more than speed, `AMC_NO_FORCE_INLINE` brings the code per call of both down to 0.35 to 0.75 KiB with Clang, and with GCC at `-O2`.
+- At `-O2`, GCC inlines less of the other maps: `HashMap` then has the most code with both compilers, 26.4 KiB per type and 2.7 KiB per call with GCC (24.0 and 2.5 KiB with Clang), against at most 19.1 KiB and 1.9 KiB for the others.
 
 ## Objects and allocations
 
