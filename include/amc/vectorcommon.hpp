@@ -1716,6 +1716,27 @@ using IteratorCategory = typename std::iterator_traits<It>::iterator_category;
 template <class It>
 using IsInputIterator = std::is_convertible<amc::detected_or_t<void, IteratorCategory, It>, std::input_iterator_tag>;
 
+/// A forward iterator can be traversed twice. From C++20 even a single-pass iterator can give the length of
+/// [first, last) without consuming it when it models std::sized_sentinel_for with itself.
+template <class It>
+using CanMeasureRange =
+    std::integral_constant<bool, std::is_convertible<IteratorCategory<It>, std::forward_iterator_tag>::value
+#if defined(AMC_CXX20) && defined(__cpp_lib_ranges)
+                                     || std::sized_sentinel_for<It, It>
+#endif
+                           >;
+
+template <class It>
+std::uintmax_t RangeSize(const It& first, const It& last) {
+#if defined(AMC_CXX20) && defined(__cpp_lib_ranges)
+  if constexpr (std::sized_sentinel_for<It, It>) {
+    // std::distance would traverse the range for an input iterator_category (e.g. a computing transform_view).
+    return static_cast<std::uintmax_t>(last - first);
+  }
+#endif
+  return static_cast<std::uintmax_t>(std::distance(first, last));
+}
+
 /// Implementation class with definitions independent from the traits of type T and number of elements
 template <class T, class Alloc, class SizeType, bool WithInlineElements, class GrowingPolicy>
 class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, GrowingPolicy,
@@ -1859,7 +1880,7 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
   /// The behavior is undefined if either argument is an iterator into *this.
   template <class InputIt, typename std::enable_if<IsInputIterator<InputIt>::value, bool>::type = true>
   void assign(InputIt first, InputIt last) {
-    assignImpl(first, last, typename std::iterator_traits<InputIt>::iterator_category());
+    assignImpl(first, last, CanMeasureRange<InputIt>());
   }
 
   void assign(std::initializer_list<T> ilist) { assign(ilist.begin(), ilist.end()); }
@@ -1924,7 +1945,7 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
   template <class InputIt, typename std::enable_if<IsInputIterator<InputIt>::value, bool>::type = true>
   iterator insert(const_iterator position, InputIt first, InputIt last) {
     assert(position >= this->cbegin() && position <= cend());
-    return insertImpl(position, first, last, typename std::iterator_traits<InputIt>::iterator_category());
+    return insertImpl(position, first, last, CanMeasureRange<InputIt>());
   }
 
   iterator insert(const_iterator pos, std::initializer_list<T> list) { return insert(pos, list.begin(), list.end()); }
@@ -2019,7 +2040,7 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
   /// The behavior is undefined if first and last are iterators into *this
   template <class InputIt, typename std::enable_if<IsInputIterator<InputIt>::value, bool>::type = true>
   void append(InputIt first, InputIt last) {
-    appendImpl(first, last, typename std::iterator_traits<InputIt>::iterator_category());
+    appendImpl(first, last, CanMeasureRange<InputIt>());
   }
 
   void append(size_type count) {
@@ -2085,39 +2106,36 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
     return static_cast<UnsignedSizeType>(idx) < static_cast<UnsignedSizeType>(this->size());
   }
 
-  // Range methods implementations, dispatched on the iterator category.
-  // Forward iterators can be traversed several times: we compute the number of elements first to reserve once.
-  // Single pass input iterators can be traversed only once, so we cannot know their number of elements in advance.
-  // The ranges methods call the same implementations: the '*N' ones take a forward iterator and the number of elements,
-  // the '*Input' ones an input iterator and a sentinel, which may be of another type.
+  // Reserve once when we can measure the range before consuming it. The ranges methods share the '*N' implementations
+  // taking an iterator and a count, and the '*Input' ones taking an iterator and a possibly different sentinel.
 
-  template <class ForwardIt>
-  void assignImpl(ForwardIt first, ForwardIt last, std::forward_iterator_tag) {
-    assignN(first, static_cast<std::uintmax_t>(std::distance(first, last)));
+  template <class InputIt>
+  void assignImpl(InputIt first, InputIt last, std::true_type) {
+    assignN(first, RangeSize(first, last));
   }
 
   template <class InputIt>
-  void assignImpl(InputIt first, InputIt last, std::input_iterator_tag) {
+  void assignImpl(InputIt first, InputIt last, std::false_type) {
     assignInput(first, last);
   }
 
-  template <class ForwardIt>
-  iterator insertImpl(const_iterator position, ForwardIt first, ForwardIt last, std::forward_iterator_tag) {
-    return insertN(position, first, static_cast<std::uintmax_t>(std::distance(first, last)));
+  template <class InputIt>
+  iterator insertImpl(const_iterator position, InputIt first, InputIt last, std::true_type) {
+    return insertN(position, first, RangeSize(first, last));
   }
 
   template <class InputIt>
-  iterator insertImpl(const_iterator position, InputIt first, InputIt last, std::input_iterator_tag) {
+  iterator insertImpl(const_iterator position, InputIt first, InputIt last, std::false_type) {
     return insertInput(position, first, last);
   }
 
-  template <class ForwardIt>
-  void appendImpl(ForwardIt first, ForwardIt last, std::forward_iterator_tag) {
-    appendN(first, static_cast<std::uintmax_t>(std::distance(first, last)));
+  template <class InputIt>
+  void appendImpl(InputIt first, InputIt last, std::true_type) {
+    appendN(first, RangeSize(first, last));
   }
 
   template <class InputIt>
-  void appendImpl(InputIt first, InputIt last, std::input_iterator_tag) {
+  void appendImpl(InputIt first, InputIt last, std::false_type) {
     appendInput(first, last);
   }
 
@@ -2292,15 +2310,15 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
     }
   }
 
-  template <class ForwardIt>
-  void constructFromImpl(ForwardIt first, ForwardIt last, std::forward_iterator_tag) {
-    const std::uintmax_t count = static_cast<std::uintmax_t>(std::distance(first, last));
+  template <class InputIt>
+  void constructFromImpl(InputIt first, InputIt last, std::true_type) {
+    const std::uintmax_t count = RangeSize(first, last);
     this->reserveExactly(count);
     appendN(first, count);
   }
 
   template <class InputIt>
-  void constructFromImpl(InputIt first, InputIt last, std::input_iterator_tag) {
+  void constructFromImpl(InputIt first, InputIt last, std::false_type) {
     appendInput(first, last);
   }
 
@@ -2310,11 +2328,11 @@ class VectorImpl : public VectorDestr<T, Alloc, SizeType, WithInlineElements, Gr
       : VectorDestr<T, Alloc, SizeType, WithInlineElements, GrowingPolicy,
                     DefineDestructor<T, WithInlineElements, GrowingPolicy>::value>(std::forward<Args&&>(args)...) {}
 
-  /// Appends the elements of [first, last) to a vector being constructed, allocating exactly their number for a
-  /// forward range (see 'reserveExactly').
+  /// Appends the elements of [first, last) to a vector being constructed, allocating exactly their number when
+  /// known in advance (see 'reserveExactly').
   template <class InputIt>
   void constructFrom(InputIt first, InputIt last) {
-    constructFromImpl(first, last, typename std::iterator_traits<InputIt>::iterator_category());
+    constructFromImpl(first, last, CanMeasureRange<InputIt>());
   }
 };
 
