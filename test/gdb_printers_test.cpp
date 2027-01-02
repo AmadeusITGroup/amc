@@ -174,6 +174,21 @@ int main() {
   amc::FlatHashMap<int, NonStandardLayout> flatNonStandardLayout;
   flatNonStandardLayout.emplace(2, NonStandardLayout{});
 
+  // Maps of std::unique_ptr, dense and inline, with a hole. Only checked by test_natvis.ps1: unlike Visual Studio, GDB
+  // prints the addresses.
+  amc::HashMap<int, std::unique_ptr<int>> uniquePtrMap;
+  for (int i = 1; i <= 4; ++i) {
+    uniquePtrMap.emplace(i, std::unique_ptr<int>(new int(i * 10)));
+  }
+  uniquePtrMap.erase(1);
+  uniquePtrMap.erase(3);
+
+  amc::SmallHashMap<int, std::unique_ptr<int>, 4> uniquePtrSmallMap;
+  for (int i = 1; i <= 3; ++i) {
+    uniquePtrSmallMap.emplace(i, std::unique_ptr<int>(new int(i * 10)));
+  }
+  uniquePtrSmallMap.erase(2);
+
   // Multi-chunk tables (> 256 flat groups, > 4096 dense alive bytes).
   amc::FlatHashMap<int, int> flatMapMultiChunk;
   flatMapMultiChunk.reserve(3500);
@@ -200,6 +215,7 @@ int main() {
   auto itFlatSet = flatSet.find(25);
   auto itFlatSetEnd = flatSet.end();
   auto itSmallInline = smallMapInline.find(3);
+  auto itUniquePtrMap = uniquePtrMap.find(4);
   amc::HashMap<int, int>::insert_return_type nestedInsertReturn{itDenseMap, true, {}};
 
   // Iterators of the flat storage incremented up to end(): their slot is null too, set by the increment which reaches
@@ -215,6 +231,12 @@ int main() {
   auto itFlatMultiIncEnd = flatMapMultiChunk.begin();
   while (itFlatMultiIncEnd != flatMapMultiChunk.end()) {
     ++itFlatMultiIncEnd;
+  }
+
+  // Same for the dense storage, at its end byte (only checked by test_natvis.ps1).
+  auto itDenseMapIncEnd = denseMapWithHoles.begin();
+  while (itDenseMapIncEnd != denseMapWithHoles.end()) {
+    ++itDenseMapIncEnd;
   }
 
   // A const_iterator, and iterators of maps whose slots have no 'val' member (dense and flat storage).
@@ -305,6 +327,8 @@ int main() {
       inlineSet.size() + largeSet.size() + largeFlatSet.size() + inlineStringSet.size() + backInlineSet.size() +
       (itInlineSet != inlineSet.end() ? 1U : 0U) + (itLargeSet != largeSet.end() ? 1U : 0U) +
       (emptyNode.empty() ? 1U : 0U) + (setNode.empty() ? 0U : 1U) + (stringNode.empty() ? 0U : 1U) +
-      (hashSetNode.empty() ? 0U : 1U) + (mapNode.empty() ? 0U : 1U) + (emptyMapNode.empty() ? 1U : 0U);
+      (hashSetNode.empty() ? 0U : 1U) + (mapNode.empty() ? 0U : 1U) + (emptyMapNode.empty() ? 1U : 0U) +
+      uniquePtrMap.size() + uniquePtrSmallMap.size() + (itUniquePtrMap != uniquePtrMap.end() ? 1U : 0U) +
+      (itDenseMapIncEnd == itDenseMapEnd ? 1U : 0U);
   return total > 0 ? 0 : 1;
 }

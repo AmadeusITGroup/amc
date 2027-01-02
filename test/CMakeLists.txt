@@ -270,6 +270,47 @@ if (NOT MSVC AND NOT APPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug" AND NOT AMC_ENA
   endif()
 endif()
 
+# Test of the natvis visualizers (tools/natvis/amc.natvis) in the debugger of Visual Studio, on the same program as the
+# GDB one. Opt-in, as it starts Visual Studio. Only in Debug, which has the debug information.
+if (AMC_ENABLE_NATVIS_TEST)
+  if (NOT MSVC)
+    message(FATAL_ERROR "AMC_ENABLE_NATVIS_TEST requires MSVC or clang-cl")
+  endif()
+  # The instance of the Visual Studio generators, or the one of the developer command prompt
+  find_program(AMC_DEVENV devenv.exe HINTS "${CMAKE_GENERATOR_INSTANCE}/Common7/IDE" "$ENV{VSINSTALLDIR}/Common7/IDE")
+  if (NOT AMC_DEVENV)
+    message(FATAL_ERROR "AMC_ENABLE_NATVIS_TEST requires Visual Studio, set AMC_DEVENV to the path of its devenv.exe if "
+                        "it is not found automatically")
+  endif()
+  get_property(AMC_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if (AMC_IS_MULTI_CONFIG OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+    # As a source for the Visual Studio generators, which silently lose the linker option, and with the linker option for
+    # the other ones, which ignore the source
+    set(AMC_NATVIS ${PROJECT_SOURCE_DIR}/tools/natvis/amc.natvis)
+    add_executable(natvis_test gdb_printers_test.cpp ${AMC_NATVIS})
+    if (NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+      file(TO_NATIVE_PATH ${AMC_NATVIS} AMC_NATIVE_NATVIS)
+      target_link_options(natvis_test PRIVATE "/NATVIS:${AMC_NATIVE_NATVIS}")
+      set_target_properties(natvis_test PROPERTIES LINK_DEPENDS ${AMC_NATVIS})
+    endif()
+    target_compile_features(natvis_test PRIVATE cxx_std_17)
+    target_include_directories(natvis_test PRIVATE ../include)
+    target_link_libraries(natvis_test PRIVATE amc::amc)
+    AmcSetProjectProperties(natvis_test)
+    # CONFIGURATIONS: not run by ctest -C Release
+    set(AMC_NATVIS_TEST_CONFIGURATIONS)
+    if (AMC_IS_MULTI_CONFIG)
+      set(AMC_NATVIS_TEST_CONFIGURATIONS CONFIGURATIONS Debug)
+    endif()
+    # Windows PowerShell rather than PowerShell 7, for its access to COM
+    add_test(NAME natvis_test
+             COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_CURRENT_SOURCE_DIR}/test_natvis.ps1
+                     ${AMC_DEVENV} $<TARGET_FILE:natvis_test>
+             ${AMC_NATVIS_TEST_CONFIGURATIONS})
+    set_tests_properties(natvis_test PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
 if (AMC_ENABLE_COVERAGE)
   # 'coverage' target: run all the tests from scratch, then report the coverage of the headers of include/ only.
   # Outputs in AMC_COVERAGE_DIR: html/index.html, amc.lcov (for Codecov) and report.txt (summary per file).

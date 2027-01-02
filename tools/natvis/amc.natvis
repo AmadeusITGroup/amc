@@ -7,7 +7,8 @@
     HashSet, FlatHashMap, FlatHashSet, SmallHashMap, SmallHashSet) and their iterators.
 
     Usage: add this file to a Visual Studio project or pass /NATVIS:amc.natvis
-    to the linker, or copy it to %USERPROFILE%\Documents\Visual Studio 2022\Visualizers\.
+    to the linker, or copy it to %USERPROFILE%\Documents\Visual Studio 18\Visualizers\ (Visual Studio 2026) or
+    %USERPROFILE%\Documents\Visual Studio 2022\Visualizers\.
 
     The elements of the hash tables are read through the 'mut' member of their slot (hash_details::ElementStorage), the
     only one that all the element types have: the slots of a map whose std::pair<Key, T> is not standard layout (a

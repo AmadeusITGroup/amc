@@ -29,6 +29,7 @@ option(AMC_BENCHMARK_ABSEIL "Download and compile Abseil, to compare the hash ma
 option(AMC_ENABLE_ASAN "Compile with AddressSanitizer" OFF)
 option(AMC_ENABLE_COVERAGE "Instrument the unit tests for LLVM source-based code coverage and add a 'coverage' target (Clang only)" OFF)
 option(AMC_ENABLE_FUZZING "Build hashtables_fuzz, the libFuzzer executable of the differential test of the hash tables (Clang only)" OFF)
+option(AMC_ENABLE_NATVIS_TEST "Add natvis_test, the test of the natvis visualizers in the debugger of Visual Studio, to the Debug builds (MSVC and clang-cl). It starts Visual Studio, without showing its window" OFF)
 option(AMC_PEDANTIC "If set, only standard API (in respect to STL) will be defined. Additional features are enabled when OFF" OFF)
 option(AMC_WARNINGS_AS_ERRORS "Treat compiler warnings as errors in Debug builds of the unit tests and benchmarks" OFF)
 option(AMC_ENABLE_MODULE "Add the amc::module target, providing the amc C++20 module (CMake 3.28 or later)" OFF)
